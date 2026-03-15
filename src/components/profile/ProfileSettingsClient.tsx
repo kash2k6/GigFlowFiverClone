@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   MapPin,
   Link2,
@@ -13,6 +14,7 @@ import {
   Check,
   Edit3,
   Globe,
+  MessageCircle,
 } from 'lucide-react';
 import { C, GFButton, GFInput, GFTextarea, GFBadge, StarRating, GFToggle, GFProgress } from '@/components/gigflow/design-system';
 import { cn } from '@/lib/utils';
@@ -35,6 +37,7 @@ interface ProfileSettingsClientProps {
   isSeller: boolean;
   reviewsCount: number;
   gigCount: number;
+  whopLinked?: boolean;
 }
 
 export function ProfileSettingsClient({
@@ -65,6 +68,20 @@ export function ProfileSettingsClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const searchParams = useSearchParams();
+  const [whopMessage, setWhopMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const linked = searchParams.get('whop_linked');
+    const err = searchParams.get('error');
+    if (linked === '1') {
+      setWhopMessage({ type: 'success', text: 'Whop account linked. You can use live chat in messages.' });
+      window.history.replaceState({}, '', '/account/settings');
+    } else if (err === 'whop_email_mismatch') {
+      setWhopMessage({ type: 'error', text: 'Whop account email must match your account email.' });
+      window.history.replaceState({}, '', '/account/settings');
+    }
+  }, [searchParams]);
 
   const completionItems = [
     { label: 'Profile photo', done: !!avatarUrl },
@@ -523,6 +540,18 @@ export function ProfileSettingsClient({
               </GFButton>
             </div>
             <div className="flex flex-col gap-4">
+              {whopMessage && (
+                <div
+                  className="rounded-2xl border p-4 text-sm"
+                  style={{
+                    backgroundColor: whopMessage.type === 'success' ? C.successMuted ?? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)',
+                    borderColor: whopMessage.type === 'success' ? C.success : C.error,
+                    color: whopMessage.type === 'success' ? C.success : C.error,
+                  }}
+                >
+                  {whopMessage.text}
+                </div>
+              )}
               <div
                 className="rounded-2xl border p-6"
                 style={{ backgroundColor: C.white, borderColor: C.border }}
@@ -535,6 +564,30 @@ export function ProfileSettingsClient({
                     Change Password
                   </GFButton>
                 </div>
+              </div>
+              <div
+                className="rounded-2xl border p-6"
+                style={{ backgroundColor: C.white, borderColor: C.border }}
+              >
+                <h3 className="font-bold mb-4 flex items-center gap-2" style={{ color: C.ink }}>
+                  <MessageCircle size={18} />
+                  Live chat (Whop)
+                </h3>
+                <p className="text-sm mb-4" style={{ color: C.muted }}>
+                  Link your Whop account to use live chat in buyer–seller messages.
+                </p>
+                {whopLinked ? (
+                  <div className="flex items-center gap-2 text-sm" style={{ color: C.success }}>
+                    <Check size={16} />
+                    Whop account linked
+                  </div>
+                ) : (
+                  <a href="/api/auth/whop/link">
+                    <GFButton variant="outline" size="sm">
+                      Link Whop account
+                    </GFButton>
+                  </a>
+                )}
               </div>
             </div>
           </div>

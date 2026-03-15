@@ -4,8 +4,9 @@ import { NoSellerAccount } from '@/components/sell/NoSellerAccount';
 import { C } from '@/lib/design-tokens';
 import { SellPayoutsProvider } from '@/components/sell/SellPayoutsProvider';
 import { SellerDashboardClient } from '@/components/sell/SellerDashboardClient';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { getSellerLevel } from '@/lib/seller-level';
+import { getWhopOwnerUserId } from '@/lib/whop-owner';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -19,12 +20,40 @@ export default async function SellerDashboardPage() {
 
   const { data: seller } = await supabase
     .from('seller_accounts')
-    .select('id')
+    .select('id, whop_company_id')
     .eq('user_id', user.id)
     .single();
 
   if (!seller) {
     return <NoSellerAccount context="To view your dashboard," />;
+  }
+
+  // Backfill seller's whop_user_id in the background (don't block page load on Whop API)
+  if (seller.whop_company_id && process.env.WHOP_API_KEY) {
+    const { data: profileRow } = await supabase
+      .from('profiles')
+      .select('whop_user_id')
+      .eq('user_id', user.id)
+      .single();
+    if (!profileRow?.whop_user_id) {
+      const userId = user.id;
+      const companyId = seller.whop_company_id;
+      const apiKey = process.env.WHOP_API_KEY;
+      void (async () => {
+        try {
+          const whopOwnerId = await getWhopOwnerUserId(companyId, apiKey);
+          if (whopOwnerId) {
+            const admin = createAdminClient();
+            await admin
+              .from('profiles')
+              .update({ whop_user_id: whopOwnerId, updated_at: new Date().toISOString() })
+              .eq('user_id', userId);
+          }
+        } catch {
+          // non-blocking; will retry on next visit or via balance API
+        }
+      })();
+    }
   }
 
   const { data: profile } = await supabase

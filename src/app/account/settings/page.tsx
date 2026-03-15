@@ -13,7 +13,7 @@ export default async function AccountSettingsPage() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('display_name, username, avatar_url, banner_url, bio, skills')
+    .select('display_name, username, avatar_url, banner_url, bio, skills, whop_user_id')
     .eq('user_id', user.id)
     .single();
 
@@ -93,6 +93,7 @@ export default async function AccountSettingsPage() {
         isSeller={isSeller}
         reviewsCount={reviewsCount}
         gigCount={gigCount}
+        whopLinked={!!profile?.whop_user_id}
       />
     </div>
   );

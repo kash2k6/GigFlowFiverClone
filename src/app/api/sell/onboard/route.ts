@@ -78,6 +78,13 @@ export async function GET() {
       kyc_status: 'unstarted',
     });
 
+    if (company.owner_user?.id) {
+      await supabaseAdmin
+        .from('profiles')
+        .update({ whop_user_id: company.owner_user.id, updated_at: new Date().toISOString() })
+        .eq('user_id', user.id);
+    }
+
     const accountLink = await whop.accountLinks.create({
       company_id: company.id,
       use_case: 'account_onboarding',

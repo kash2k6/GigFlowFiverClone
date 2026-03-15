@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { Paperclip, Image, Send, Check, CheckCheck } from 'lucide-react';
 import { C, GFAvatar } from '@/components/gigflow/design-system';
+import { WhopChatEmbed } from './WhopChatEmbed';
 
 interface Message {
   id: string;
@@ -19,6 +20,8 @@ interface ChatPanelProps {
   currentUserId: string;
   gigTitle?: string | null;
   gigId?: string | null;
+  /** Whop DM channel id for live chat (from Whop API); when set we can embed Whop chat */
+  whopChannelId?: string | null;
 }
 
 export function ChatPanel({
@@ -27,13 +30,40 @@ export function ChatPanel({
   currentUserId,
   gigTitle,
   gigId,
+  whopChannelId: whopChannelIdProp,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [whopChannelIdResolved, setWhopChannelIdResolved] = useState<string | null>(null);
+  const [whopError, setWhopError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
+
   const supabase = createClient();
+
+  // Ensure Whop DM channel exists for this conversation (creates when both users have Whop linked)
+  useEffect(() => {
+    if (whopChannelId) return;
+    setWhopError(null);
+    let cancelled = false;
+    fetch(`/api/conversations/${conversationId}/whop-channel`)
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (cancelled) return;
+        if (r.ok && data?.channelId) {
+          setWhopChannelIdResolved(data.channelId);
+          setWhopError(null);
+        } else {
+          setWhopError(typeof data?.error === 'string' ? data.error : 'Live chat is not available for this conversation.');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setWhopError('Could not load live chat.');
+      });
+    return () => { cancelled = true; };
+  }, [conversationId, whopChannelId]);
 
   useEffect(() => {
     const load = async () => {
@@ -115,6 +145,18 @@ export function ChatPanel({
           </Link>
         </div>
       )}
+      {/* Whop live chat (when channel exists); else our Supabase chat. See docs/WHOP_CHAT_SETUP.md */}
+      {whopChannelId ? (
+        <div className="flex-1 min-h-0 w-full">
+          <WhopChatEmbed channelId={whopChannelId} />
+        </div>
+      ) : (
+        <>
+      {whopError && (
+        <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
+          {whopError} <Link href="/account/settings" className="underline">Account Settings</Link>
+        </div>
+      )}
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
         {messages.map((m, i) => {
           const isMe = m.sender_user_id === currentUserId;
@@ -188,6 +230,8 @@ export function ChatPanel({
           </button>
         </form>
       </div>
+        </>
+      )}
     </div>
   );
 }

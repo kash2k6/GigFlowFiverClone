@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { getWhopVerificationStatus } from '@/lib/whop-verification';
+import { getWhopOwnerUserId } from '@/lib/whop-owner';
 import { NextResponse } from 'next/server';
 
 /**
@@ -30,16 +31,26 @@ export async function POST() {
     process.env.WHOP_API_KEY
   );
 
+  const supabaseAdmin = createSupabaseAdmin(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  );
+
   if (verified && seller.kyc_status !== 'verified') {
-    const supabaseAdmin = createSupabaseAdmin(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    );
     await supabaseAdmin
       .from('seller_accounts')
       .update({ kyc_status: 'verified', kyc_verified_at: new Date().toISOString() })
       .eq('id', seller.id);
+  }
+
+  // Sync seller's Whop user ID from ledger/company owner so they can use DMs and chat
+  const whopOwnerUserId = await getWhopOwnerUserId(seller.whop_company_id, process.env.WHOP_API_KEY!);
+  if (whopOwnerUserId) {
+    await supabaseAdmin
+      .from('profiles')
+      .update({ whop_user_id: whopOwnerUserId, updated_at: new Date().toISOString() })
+      .eq('user_id', user.id);
   }
 
   return NextResponse.json({ verified, synced: true });

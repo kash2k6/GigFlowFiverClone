@@ -27,6 +27,7 @@ export default async function MessagesPage({
       seller_user_id,
       gig_id,
       updated_at,
+      whop_channel_id,
       gigs(title)
     `)
     .or(`buyer_user_id.eq.${user.id},seller_user_id.eq.${user.id}`)
@@ -83,6 +84,7 @@ export default async function MessagesPage({
       otherUserId: c.otherUserId,
       updated_at: c.updated_at,
       lastMessage: last?.body || null,
+      whop_channel_id: (c as { whop_channel_id?: string | null }).whop_channel_id ?? null,
     };
   });
 
@@ -97,6 +99,7 @@ export default async function MessagesPage({
           buyerId={buyerId || null}
           gigId={gigId || null}
           gigTitle={gigTitle ? decodeURIComponent(gigTitle) : null}
+          whopChannelIdByConvId={conversations.reduce<Record<string, string>>((acc, c) => { if (c.whop_channel_id) acc[c.id] = c.whop_channel_id; return acc; }, {})}
         />
       </div>
     </div>

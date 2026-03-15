@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Whop from '@whop/sdk';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
+import { getWhopOwnerUserId } from '@/lib/whop-owner';
 
 interface BalanceItem {
   balance: number;
@@ -37,6 +38,23 @@ export async function GET() {
 
     const whop = new Whop({ apiKey });
     const ledger = await whop.ledgerAccounts.retrieve(seller.whop_company_id);
+
+    // Backfill seller's whop_user_id from ledger/company owner if missing (for DMs/chat)
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('whop_user_id')
+      .eq('user_id', user.id)
+      .single();
+    if (!profile?.whop_user_id) {
+      const ownerId = await getWhopOwnerUserId(seller.whop_company_id, apiKey);
+      if (ownerId) {
+        const admin = createAdminClient();
+        await admin
+          .from('profiles')
+          .update({ whop_user_id: ownerId, updated_at: new Date().toISOString() })
+          .eq('user_id', user.id);
+      }
+    }
 
     const balances = (ledger.balances || []).map((b) => ({
       balance: b.balance ?? 0,

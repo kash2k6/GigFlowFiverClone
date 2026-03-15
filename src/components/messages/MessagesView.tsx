@@ -16,6 +16,7 @@ interface Conversation {
   otherUserId: string;
   updated_at: string;
   lastMessage?: string | null;
+  whop_channel_id?: string | null;
 }
 
 interface MessagesViewProps {
@@ -25,6 +26,8 @@ interface MessagesViewProps {
   buyerId?: string | null;
   gigId?: string | null;
   gigTitle?: string | null;
+  /** Map of conversation id -> Whop DM channel id (for live chat) */
+  whopChannelIdByConvId?: Record<string, string>;
 }
 
 function formatTime(iso: string) {
@@ -44,19 +47,22 @@ export function MessagesView({
   buyerId,
   gigId,
   gigTitle,
+  whopChannelIdByConvId = {},
 }: MessagesViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const convIdParam = searchParams.get('c');
   const [creating, setCreating] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const pendingConv = sellerId || buyerId;
 
   useEffect(() => {
-    if (!pendingConv || creating) return;
+    if (!pendingConv || creating || createFailed) return;
     const run = async () => {
       setCreating(true);
+      setCreateFailed(false);
       try {
         const body = sellerId
           ? { sellerUserId: sellerId, gigId: gigId || undefined }
@@ -69,13 +75,17 @@ export function MessagesView({
         const data = await res.json();
         if (res.ok && data.conversationId) {
           router.replace(`/messages?c=${data.conversationId}`);
+        } else {
+          setCreateFailed(true);
         }
+      } catch {
+        setCreateFailed(true);
       } finally {
         setCreating(false);
       }
     };
     run();
-  }, [sellerId, buyerId, gigId, router, creating, pendingConv]);
+  }, [sellerId, buyerId, gigId, router, creating, pendingConv, createFailed]);
 
   const selectedId = convIdParam || (conversations[0]?.id);
   const selected = conversations.find((c) => c.id === selectedId);
@@ -93,12 +103,29 @@ export function MessagesView({
 
   if (pendingConv && !selectedId) {
     return (
-      <div className="flex flex-1 items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2" style={{ borderColor: C.border, borderTopColor: C.brand }} />
-          <span className="ml-3 text-sm" style={{ color: C.muted }}>
-            Starting conversation...
-          </span>
-        </div>
+      <div className="flex flex-1 flex-col items-center justify-center py-16 px-4">
+        {createFailed ? (
+          <>
+            <p className="text-sm mb-4" style={{ color: C.muted }}>
+              Could not start conversation. It may already exist.
+            </p>
+            <Link
+              href="/messages"
+              className="text-sm font-medium px-4 py-2 rounded-xl transition"
+              style={{ color: C.brand, backgroundColor: C.brandMuted }}
+            >
+              Go to Messages
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="h-8 w-8 animate-spin rounded-full border-2" style={{ borderColor: C.border, borderTopColor: C.brand }} />
+            <span className="ml-3 text-sm" style={{ color: C.muted }}>
+              Starting conversation...
+            </span>
+          </>
+        )}
+      </div>
     );
   }
 
@@ -223,6 +250,7 @@ export function MessagesView({
                   currentUserId={currentUserId}
                   gigTitle={selected.gig?.title || gigTitle || undefined}
                   gigId={selected.gig_id || undefined}
+                  whopChannelId={selected.whop_channel_id ?? whopChannelIdByConvId[selected.id] ?? undefined}
                 />
               </div>
             </>

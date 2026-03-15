@@ -15,6 +15,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
   const [verified, setVerified] = useState<boolean | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [startingVerification, setStartingVerification] = useState(false);
+  const [kycUrl, setKycUrl] = useState<string | null>(null);
 
   const fetchStatus = useCallback(async () => {
     setLoading(true);
@@ -41,12 +42,28 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
       setVerified(null);
       setStatus(null);
       setError(null);
+      setKycUrl(null);
       fetchStatus();
     }
   }, [isOpen, fetchStatus]);
 
+  useEffect(() => {
+    if (!kycUrl) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'whop-verification-complete') {
+        setKycUrl(null);
+        fetch('/api/sell/kyc/sync', { method: 'POST' }).catch(() => {});
+        onClose();
+        onComplete?.();
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [kycUrl, onClose, onComplete]);
+
   const handleStartVerification = useCallback(async () => {
     setStartingVerification(true);
+    setError(null);
     try {
       const res = await fetch('/api/sell/onboard/link');
       const data = await res.json();
@@ -57,9 +74,10 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
         setStartingVerification(false);
         return;
       }
-      window.location.href = data.url;
+      setKycUrl(data.url);
     } catch {
       setError('Failed to start verification. Please try again.');
+    } finally {
       setStartingVerification(false);
     }
   }, []);
@@ -77,6 +95,51 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
   }, [onClose]);
 
   if (!isOpen) return null;
+
+  if (kycUrl) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex flex-col bg-white"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Complete verification"
+      >
+        <div
+          className="flex shrink-0 items-center justify-between gap-4 px-4 py-3 shadow-sm"
+          style={{ borderBottom: '1px solid var(--gray-200)' }}
+        >
+          <h2 className="text-lg font-semibold" style={{ color: 'var(--black)' }}>
+            Complete verification
+          </h2>
+          <div className="flex items-center gap-2">
+            <a
+              href={kycUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium hover:underline"
+              style={{ color: 'var(--gray-600)' }}
+            >
+              Open in new tab
+            </a>
+            <button
+              type="button"
+              onClick={() => setKycUrl(null)}
+              className="rounded-full p-2 transition-colors hover:bg-[var(--gray-100)]"
+              aria-label="Close"
+            >
+              <X size={20} style={{ color: 'var(--gray-600)' }} />
+            </button>
+          </div>
+        </div>
+        <iframe
+          src={kycUrl}
+          title="Whop verification"
+          className="flex-1 w-full min-h-0 border-0"
+          sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

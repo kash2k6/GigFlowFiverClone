@@ -107,7 +107,7 @@ export function NoSellerAccount({ context, error }: NoSellerAccountProps) {
           </VerificationButton>
 
           <p className="mt-6 text-center text-sm" style={{ color: C.muted }}>
-            Takes about 5 minutes. You&apos;ll be redirected to complete verification.
+            Takes about 5 minutes. Verification opens in a window—no redirect.
           </p>
         </div>
       </div>

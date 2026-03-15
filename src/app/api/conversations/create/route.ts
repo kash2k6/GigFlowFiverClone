@@ -25,16 +25,17 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Cannot message yourself' }, { status: 400 });
       }
 
-      const { data: existing } = await supabase
+      const existingQuery = supabase
         .from('conversations')
         .select('id')
         .eq('buyer_user_id', buyerUserId)
-        .eq('seller_user_id', user.id)
-        .is('gig_id', gigId || null)
-        .single();
+        .eq('seller_user_id', user.id);
+      const existingRes = gigId
+        ? await existingQuery.eq('gig_id', gigId).single()
+        : await existingQuery.is('gig_id', null).single();
 
-      if (existing) {
-        return NextResponse.json({ conversationId: existing.id });
+      if (existingRes.data?.id) {
+        return NextResponse.json({ conversationId: existingRes.data.id });
       }
 
       const { data: conv, error } = await supabase
@@ -49,14 +50,15 @@ export async function POST(request: NextRequest) {
 
       if (error) {
         if (error.code === '23505') {
-          const { data: retry } = await supabase
+          const retryQuery = supabase
             .from('conversations')
             .select('id')
             .eq('buyer_user_id', buyerUserId)
-            .eq('seller_user_id', user.id)
-            .is('gig_id', gigId || null)
-            .single();
-          if (retry) return NextResponse.json({ conversationId: retry.id });
+            .eq('seller_user_id', user.id);
+          const retryRes = gigId
+            ? await retryQuery.eq('gig_id', gigId).single()
+            : await retryQuery.is('gig_id', null).single();
+          if (retryRes.data?.id) return NextResponse.json({ conversationId: retryRes.data.id });
         }
         console.error('[conversations create]', error);
         return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
@@ -72,16 +74,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Cannot message yourself' }, { status: 400 });
     }
 
-    const { data: existing } = await supabase
+    const existingQuery = supabase
       .from('conversations')
       .select('id')
       .eq('buyer_user_id', user.id)
-      .eq('seller_user_id', sellerUserId)
-      .is('gig_id', gigId || null)
-      .single();
+      .eq('seller_user_id', sellerUserId);
+    const existingRes = gigId
+      ? await existingQuery.eq('gig_id', gigId).single()
+      : await existingQuery.is('gig_id', null).single();
 
-    if (existing) {
-      return NextResponse.json({ conversationId: existing.id });
+    if (existingRes.data?.id) {
+      return NextResponse.json({ conversationId: existingRes.data.id });
     }
 
     const { data: conv, error } = await supabase
@@ -96,14 +99,15 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       if (error.code === '23505') {
-        const { data: retry } = await supabase
+        const retryQuery = supabase
           .from('conversations')
           .select('id')
           .eq('buyer_user_id', user.id)
-          .eq('seller_user_id', sellerUserId)
-          .is('gig_id', gigId || null)
-          .single();
-        if (retry) return NextResponse.json({ conversationId: retry.id });
+          .eq('seller_user_id', sellerUserId);
+        const retryRes = gigId
+          ? await retryQuery.eq('gig_id', gigId).single()
+          : await retryQuery.is('gig_id', null).single();
+        if (retryRes.data?.id) return NextResponse.json({ conversationId: retryRes.data.id });
       }
       console.error('[conversations create]', error);
       return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
