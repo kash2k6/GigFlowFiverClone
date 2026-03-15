@@ -544,7 +544,7 @@ export function ProfileSettingsClient({
                 <div
                   className="rounded-2xl border p-4 text-sm"
                   style={{
-                    backgroundColor: whopMessage.type === 'success' ? C.successMuted ?? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)',
+                    backgroundColor: whopMessage.type === 'success' ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)',
                     borderColor: whopMessage.type === 'success' ? C.success : C.error,
                     color: whopMessage.type === 'success' ? C.success : C.error,
                   }}
