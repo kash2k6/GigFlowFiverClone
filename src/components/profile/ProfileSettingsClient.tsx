@@ -54,6 +54,7 @@ export function ProfileSettingsClient({
   isSeller,
   reviewsCount,
   gigCount,
+  whopLinked = false,
 }: ProfileSettingsClientProps) {
   const [activeTab, setActiveTab] = useState<ProfileTab>('about');
   const [editing, setEditing] = useState(false);

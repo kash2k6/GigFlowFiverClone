@@ -1,5 +1,4 @@
 import Whop from '@whop/sdk';
-import type { LedgerAccountRetrieveResponse } from '@whop/sdk';
 
 const WHOP_OWNER_TIMEOUT_MS = 8000;
 
@@ -18,7 +17,7 @@ export async function getWhopOwnerUserId(
   const work = (async () => {
     const whop = new Whop({ apiKey });
     const ledger = await whop.ledgerAccounts.retrieve(whopCompanyId);
-    const owner = ledger.owner as LedgerAccountRetrieveResponse.User | LedgerAccountRetrieveResponse.Company | null | undefined;
+    const owner = ledger.owner as { typename?: string; id?: string } | null | undefined;
     if (owner && typeof owner === 'object' && 'typename' in owner && owner.typename === 'User' && owner.id) {
       return owner.id;
     }
