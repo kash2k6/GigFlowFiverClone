@@ -30,11 +30,24 @@ export async function GET() {
     nonce: randomString(16),
   };
 
+  const scopes = [
+    'openid',
+    'profile',
+    'email',
+    'chat:message:create',
+    'chat:read',
+    'dms:read',
+    'dms:message:manage',
+    'dms:channel:manage',
+    'support_chat:read',
+    'support_chat:message:create',
+  ].join(' ');
+
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: 'openid profile email',
+    scope: scopes,
     state: pkce.state,
     nonce: pkce.nonce,
     code_challenge: await sha256(pkce.codeVerifier),
@@ -47,7 +60,7 @@ export async function GET() {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 60 * 10,
+    maxAge: 60 * 15,
     path: '/',
   });
   return response;

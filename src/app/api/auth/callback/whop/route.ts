@@ -39,30 +39,36 @@ export async function GET(request: Request) {
   }
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const clientId = process.env.WHOP_OAUTH_CLIENT_ID;
-  const clientSecret = process.env.WHOP_OAUTH_CLIENT_SECRET;
-  const redirectUri =
+  const clientId = (process.env.WHOP_OAUTH_CLIENT_ID ?? '').trim();
+  const clientSecret = (process.env.WHOP_OAUTH_CLIENT_SECRET ?? '').trim();
+  const redirectUri = (
     process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI ||
-    `${baseUrl}/api/auth/callback/whop`;
+    `${baseUrl}/api/auth/callback/whop`
+  ).trim();
 
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(new URL('/login?error=config', baseUrl));
   }
 
+  // Try Basic auth for client credentials (OAuth 2.0 confidential client); body has no client_secret.
   const tokenRes = await fetch('https://api.whop.com/oauth/token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+    },
     body: JSON.stringify({
       grant_type: 'authorization_code',
       code,
       redirect_uri: redirectUri,
       client_id: clientId,
-      client_secret: clientSecret,
       code_verifier: stored.codeVerifier,
     }),
   });
 
   if (!tokenRes.ok) {
+    const errBody = await tokenRes.json().catch(() => ({}));
+    console.error('[Whop callback] token exchange failed', tokenRes.status, errBody);
     return NextResponse.redirect(new URL('/login?error=token_exchange', baseUrl));
   }
 
@@ -112,13 +118,17 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL('/account/settings?error=whop_email_mismatch', baseUrl));
   }
 
-  const { data: existingUsers } = await supabaseAdmin.auth.admin.listUsers();
-  const existingUser = existingUsers?.users?.find((u) => u.email === email);
+  // Find existing user by email in profiles (avoids listUsers pagination limits)
+  const { data: existingProfile } = await supabaseAdmin
+    .from('profiles')
+    .select('user_id')
+    .ilike('email', email)
+    .maybeSingle();
 
   let userId: string;
 
-  if (existingUser) {
-    userId = existingUser.id;
+  if (existingProfile?.user_id) {
+    userId = existingProfile.user_id;
     await supabaseAdmin
       .from('profiles')
       .update({
@@ -148,11 +158,20 @@ export async function GET(request: Request) {
   const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
     type: 'magiclink',
     email,
+    options: { redirectTo: `${baseUrl}/` },
   });
 
   if (linkError || !linkData?.properties?.action_link) {
+    return NextResponse.redirect(new URL('/login?error=link', baseUrl));
+  }
+
+  const emailOtp = (linkData.properties as { email_otp?: string }).email_otp;
+  if (emailOtp) {
     return NextResponse.redirect(
-      `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login?error=link`
+      new URL(
+        `/auth/whop/complete?token=${encodeURIComponent(emailOtp)}&email=${encodeURIComponent(email)}`,
+        baseUrl
+      )
     );
   }
 

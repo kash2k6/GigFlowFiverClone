@@ -6,9 +6,23 @@ import { useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Zap, Check, ArrowRight } from 'lucide-react';
 import { C, Logo, GFButton, GFInput, GFBadge, GFAvatar, StarRating } from '@/components/gigflow/design-system';
 
+const WHOP_ERROR_MESSAGES: Record<string, string> = {
+  no_email: "Your Whop account didn't provide an email. Try signing in with email and password.",
+  token_exchange: 'Sign-in with Whop failed. Try again or use email.',
+  userinfo: 'Sign-in with Whop failed. Try again or use email.',
+  create_user: 'Could not create account. Try again or use email.',
+  link: 'Sign-in with Whop failed. Try again or use email.',
+  config: 'Whop sign-in is not configured. Use email to sign in.',
+  invalid_state: 'Sign-in expired or invalid. Try again.',
+  invalid_callback: 'Sign-in was cancelled or invalid. Try again.',
+  whop_email_mismatch: "This Whop account's email doesn't match. Use the same email or sign in with password.",
+};
+
 function LoginForm() {
   const searchParams = useSearchParams();
   const isSignUp = searchParams.get('signup') === '1';
+  const errorFromUrl = searchParams.get('error');
+  const whopError = errorFromUrl ? (WHOP_ERROR_MESSAGES[errorFromUrl] ?? 'Sign-in with Whop failed. Try again or use email.') : '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -64,11 +78,46 @@ function LoginForm() {
             {isSignUp ? 'Join 50,000+ professionals on gigflow' : 'Sign in to access your account'}
           </p>
 
-          {error && (
-            <div className="mb-4 rounded-xl p-3 text-sm" style={{ backgroundColor: '#FEE2E2', color: '#DC2626' }}>{error}</div>
+          {(error || whopError) && (
+            <div className="mb-4 rounded-xl p-3 text-sm" style={{ backgroundColor: '#FEE2E2', color: '#DC2626' }}>{error || whopError}</div>
           )}
           {success && (
             <div className="mb-4 rounded-xl p-3 text-sm" style={{ backgroundColor: '#D1FAE5', color: '#059669' }}>{success}</div>
+          )}
+
+          {!isSignUp && (
+            <>
+              <a
+                href="/api/auth/whop/authorize"
+                className="flex items-center justify-center gap-3 w-full py-3.5 px-4 rounded-2xl text-sm font-semibold transition-all duration-200 hover:scale-[1.02] hover:shadow-lg active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-offset-2"
+                style={{
+                  backgroundColor: '#FA4616',
+                  color: '#fff',
+                  boxShadow: '0 2px 8px rgba(250, 70, 22, 0.25)',
+                }}
+                onMouseOver={(e) => {
+                  e.currentTarget.style.backgroundColor = '#e83d0c';
+                  e.currentTarget.style.boxShadow = '0 4px 14px rgba(250, 70, 22, 0.35)';
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.backgroundColor = '#FA4616';
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(250, 70, 22, 0.25)';
+                }}
+              >
+                <img
+                  src="/whop_logo_brandmark_white.svg"
+                  alt=""
+                  className="h-[22px] w-auto object-contain"
+                  aria-hidden
+                />
+                <span>Continue with Whop</span>
+              </a>
+              <div className="flex items-center gap-3 my-2">
+                <div className="flex-1 h-px" style={{ backgroundColor: C.border }} />
+                <span className="text-xs" style={{ color: C.muted }}>or</span>
+                <div className="flex-1 h-px" style={{ backgroundColor: C.border }} />
+              </div>
+            </>
           )}
 
           {isSignUp && (

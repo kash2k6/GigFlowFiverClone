@@ -3,7 +3,7 @@ import Whop from '@whop/sdk';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 
 /**
- * Ensure a Whop DM channel exists for this conversation (seller's company + buyer).
+ * Ensure a Whop DM channel exists for this conversation (seller + buyer).
  * Returns the channel ID for use with Whop ChatElement. Creates the channel if missing.
  * See: https://docs.whop.com/api-reference/dm-channels/create-dm-channel
  */
@@ -74,7 +74,6 @@ export async function GET(
       );
     }
 
-    // Company-scoped DMs require at least 2 *user IDs* (not email). Omit company_id when we only have 1 Whop ID + email.
     const companyId =
       sellerAccount?.whop_company_id && whopUserIds.length >= 2
         ? sellerAccount.whop_company_id
@@ -95,7 +94,7 @@ export async function GET(
 
       return NextResponse.json({ channelId: dmChannel.id });
     } catch (err) {
-      console.error('[whop-channel] create failed', err);
+      console.error('[whop-channel] create DM failed', err);
       return NextResponse.json(
         { error: 'Could not create Whop chat channel. The buyer may need a Whop account.' },
         { status: 502 }

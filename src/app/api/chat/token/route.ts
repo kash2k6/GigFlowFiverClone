@@ -13,10 +13,11 @@ const CHAT_SCOPES = [
 ] as const;
 
 /**
- * Returns a short-lived Whop access token for embedding Whop Chat (ChatElement).
- * Whop docs: token can be OAuth OR from Create Access Token (company_id or user_id) — both work with embedded components.
- * Order: (1) OAuth refresh if we have whop_refresh_token, (2) Create token with user_id if we have whop_user_id, (3) Create token with company_id for sellers.
- * See: https://docs.whop.com/developer/guides/chat/authentication and https://docs.whop.com/api-reference/access-tokens/create-access-token
+ * Token endpoint for Whop embedded chat. Returns { token } with required scopes.
+ * Chat elements call getToken() → fetch("/api/token") whenever they need to authenticate.
+ * See: https://docs.whop.com/developer/guides/chat/authentication#token-endpoint
+ *
+ * Order: (1) Create Access Token with user_id, (2) company_id for sellers, (3) OAuth refresh as fallback.
  */
 export async function GET() {
   try {
@@ -32,28 +33,6 @@ export async function GET() {
       .eq('user_id', user.id)
       .single();
 
-    // 1) OAuth: if we have a refresh token, get a new access token
-    if (profile?.whop_refresh_token && process.env.WHOP_OAUTH_CLIENT_ID && process.env.WHOP_OAUTH_CLIENT_SECRET) {
-      const redirectUri =
-        process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI ||
-        `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/callback/whop`;
-      const tokenRes = await fetch('https://api.whop.com/oauth/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          grant_type: 'refresh_token',
-          refresh_token: profile.whop_refresh_token,
-          client_id: process.env.WHOP_OAUTH_CLIENT_ID,
-          client_secret: process.env.WHOP_OAUTH_CLIENT_SECRET,
-          redirect_uri: redirectUri,
-        }),
-      });
-      if (tokenRes.ok) {
-        const tokens = await tokenRes.json();
-        return NextResponse.json({ token: tokens.access_token });
-      }
-    }
-
     const apiKey = process.env.WHOP_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -64,7 +43,7 @@ export async function GET() {
 
     const whop = new Whop({ apiKey });
 
-    // 2) Create Access Token with user_id (no OAuth needed) — works with embedded components per Whop docs
+    // 1) Prefer Create Access Token with user_id — embedded Chat Element works best with this token type (per Whop docs)
     if (profile?.whop_user_id?.trim()) {
       try {
         const { token } = await whop.accessTokens.create({
@@ -90,6 +69,32 @@ export async function GET() {
         scoped_actions: [...CHAT_SCOPES],
       });
       return NextResponse.json({ token });
+    }
+
+    // 3) OAuth refresh fallback — embed may work better with Create Access Token above
+    const clientId = process.env.WHOP_OAUTH_CLIENT_ID?.trim();
+    const clientSecret = process.env.WHOP_OAUTH_CLIENT_SECRET?.trim();
+    if (profile?.whop_refresh_token && clientId && clientSecret) {
+      const redirectUri =
+        process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI?.trim() ||
+        `${process.env.NEXT_PUBLIC_APP_URL || ''}/api/auth/callback/whop`;
+      const tokenRes = await fetch('https://api.whop.com/oauth/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+        },
+        body: JSON.stringify({
+          grant_type: 'refresh_token',
+          refresh_token: profile.whop_refresh_token,
+          client_id: clientId,
+          ...(redirectUri && { redirect_uri: redirectUri }),
+        }),
+      });
+      if (tokenRes.ok) {
+        const tokens = await tokenRes.json();
+        return NextResponse.json({ token: tokens.access_token });
+      }
     }
 
     return NextResponse.json(

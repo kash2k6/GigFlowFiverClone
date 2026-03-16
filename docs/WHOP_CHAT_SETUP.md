@@ -24,26 +24,28 @@ Per [Whop Chat Authentication](https://docs.whop.com/developer/guides/chat/authe
 
 We use `/api/chat/token` in this order:
 
-1. **OAuth refresh** — if profile has `whop_refresh_token`, return a fresh OAuth access token.
-2. **Create Access Token with `user_id`** — if profile has `whop_user_id`, call the API with API key + `user_id` and chat scopes; **no OAuth needed**.
-3. **Create Access Token with `company_id`** — for sellers with `whop_company_id`; **no OAuth needed**.
+1. **Create Access Token with `user_id`** — if profile has `whop_user_id`, call the API with API key + `user_id` and chat scopes; **no OAuth needed** (preferred for embed).
+2. **Create Access Token with `company_id`** — for sellers with `whop_company_id`; **no OAuth needed**.
+3. **OAuth refresh** — fallback if profile has `whop_refresh_token`.
 
 So once a user has `whop_user_id` (e.g. from linking once or from another flow), we can issue a chat token without OAuth. Sellers with `whop_company_id` always get a company-scoped token without linking.
 
-Required scopes for chat: `chat:read`, `chat:message:create`, `dms:read`, `dms:message:manage`, `dms:channel:manage`.
+Required scopes for chat: `chat:read`, `chat:message:create`, `dms:read`, `dms:message:manage`, `dms:channel:manage`, `support_chat:read`, `support_chat:message:create`.
 
-- Whop OAuth callback at `/api/auth/callback/whop` stores `whop_refresh_token` and `whop_user_id` (link flow at `/api/auth/whop/link`).
+- Whop OAuth callback at `/api/auth/callback/whop` stores `whop_refresh_token` and `whop_user_id`. It is used for both **login** (via `/api/auth/whop/authorize`) and **link** (via `/api/auth/whop/link`). Both flows must request the same full scopes (including chat/DM/support_chat) so that chat works after login or link.
+- **Create OAuth app via API (full control):** Run `node scripts/create-whop-oauth-app.js`. Requires `WHOP_API_KEY` and `WHOP_PLATFORM_COMPANY_ID` in `.env.local`. The script creates a new Whop app (or updates redirect URIs if `WHOP_OAUTH_CLIENT_ID` is set) and prints the env vars to add (`WHOP_OAUTH_CLIENT_ID`, `WHOP_OAUTH_CLIENT_SECRET` if returned, `NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI`). In Whop Dashboard → Developer → App → OAuth, ensure the same redirect URI and scopes (openid, profile, email, chat:*, dms:*, support_chat:*) are enabled.
 - If the API key does not have permission to create a token for a given `user_id`, we fall back to seller company token or 403.
 
 ## 3. Create a Whop DM channel
 
-To show a conversation in Whop chat you need a **channel ID** (e.g. a DM channel).
+To show a conversation in Whop chat you need a **channel ID**. We use a **DM channel** by default (direct message between buyer and seller).
 
 - We have `GET /api/conversations/[id]/whop-channel`, which calls [Create DM channel](https://docs.whop.com/api-reference/dm-channels/create-dm-channel) with:
-  - `company_id`: seller’s Whop company
-  - `with_user_ids`: `[buyerEmail]` (Whop accepts email, username, or user ID)
+  - `company_id`: optional, seller’s Whop company when both users have Whop IDs
+  - `with_user_ids`: seller and buyer Whop user IDs (or buyer email if only one has linked Whop)
+  - `custom_name`: optional (e.g. "Gig conversation")
 
-If the buyer has no Whop account (or the email doesn’t match a Whop user), the API returns an error and we return **502**. So for Whop chat to work, **both** buyer and seller need to be identifiable in Whop (e.g. Whop accounts linked to the same emails).
+Both buyer and seller must be identifiable (Whop account linked in Account Settings, or buyer email). If the DM create fails, we return **502**.
 
 ## 4. Display the chat
 
@@ -74,6 +76,27 @@ async function getToken() {
 ```
 
 When token and channelId are available (user linked or seller company + both sides with Whop identity), the embed is used; otherwise the app falls back to Supabase messages.
+
+## Chat not loading after “Login with Whop”?
+
+For Whop chat to show in a conversation, all of the following must be true:
+
+1. **Your profile has Whop data**  
+   Login with Whop (or “Link Whop” in Account Settings) stores `whop_user_id` and `whop_refresh_token` on your profile. If you signed in with email only, link Whop once in **Account → Settings** so chat can get a token.
+
+2. **Token endpoint works**  
+   `/api/chat/token` uses your `whop_refresh_token` (with OAuth client ID/secret) to return an access token. Ensure `.env.local` has `WHOP_OAUTH_CLIENT_ID` and `WHOP_OAUTH_CLIENT_SECRET` and the app has been restarted. If the token call returns 401/403, the UI falls back to Supabase messages.
+
+3. **A Whop channel exists for the conversation**  
+   The app calls `GET /api/conversations/[id]/whop-channel` to get or create a Whop DM channel. That requires:
+   - **Seller** has a Whop company (`whop_company_id` on their seller account) and ideally a linked Whop user (`whop_user_id` on their profile).
+   - **Buyer** is identifiable in Whop: either `whop_user_id` on profile (e.g. from “Login with Whop”) or an email that matches a Whop user.
+   - If the channel cannot be created (e.g. “Both users must link their Whop account”), you’ll see that message and Supabase chat instead.
+
+4. **Env and dashboard**  
+   `WHOP_API_KEY` must be set for channel creation and for Create Access Token fallbacks. In Whop Dashboard → Developer → your app → OAuth, the same redirect URI and scopes (including chat/DM) must be enabled.
+
+If chat still doesn’t load, open the browser Network tab and check: (1) `/api/chat/token` — 200 with `{ "token": "..." }`; (2) `/api/conversations/.../whop-channel` — 200 with `{ "channelId": "..." }`. Any 401/403/502 there explains the fallback to Supabase messages.
 
 ## Summary
 

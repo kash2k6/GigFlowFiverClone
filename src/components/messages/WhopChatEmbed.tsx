@@ -4,9 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { loadWhopElements } from '@whop/embedded-components-vanilla-js';
 import { ChatElement, ChatSession, Elements } from '@whop/embedded-components-react-js';
+import type { ChatElementOptions } from '@whop/embedded-components-vanilla-js/types';
 import { C } from '@/components/gigflow/design-system';
-
-const CHAT_READY_TIMEOUT_MS = 15_000;
 
 export interface WhopChatEmbedProps {
   channelId: string;
@@ -15,157 +14,130 @@ export interface WhopChatEmbedProps {
 }
 
 /**
- * Embeds Whop live chat for a DM channel. Uses /api/chat/token for auth.
- * See docs/WHOP_CHAT_SETUP.md.
+ * Embeds Whop live chat — matches Whop docs: https://docs.whop.com/developer/guides/chat/quickstart
+ * Token endpoint: https://docs.whop.com/developer/guides/chat/authentication#token-endpoint
  */
 export function WhopChatEmbed({ channelId, onAuthRequired }: WhopChatEmbedProps) {
-  const [tokenError, setTokenError] = useState<string | null>(null);
   const [elements, setElements] = useState<Awaited<ReturnType<typeof loadWhopElements>> | null>(null);
-  const [showSlowHint, setShowSlowHint] = useState(false);
-  const [chatReady, setChatReady] = useState(false);
-  const [tokenOk, setTokenOk] = useState<boolean | null>(null);
-  const [tokenProbeStatus, setTokenProbeStatus] = useState<number | null>(null);
-  const [cachedToken, setCachedToken] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [tokenDebug, setTokenDebug] = useState<{ status: number; body: string } | null>(null);
 
+  const whopEnv = (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_WHOP_ENVIRONMENT) || 'production';
   useEffect(() => {
-    loadWhopElements({ environment: 'production' }).then(setElements);
-  }, []);
+    loadWhopElements({ environment: whopEnv as 'production' | 'sandbox' }).then(setElements);
+  }, [whopEnv]);
 
-  // Probe token and cache it so we can pass a token string to the session (embed may never call getToken)
+  // Probe token on mount so we can show status/error immediately (see what the error is)
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/chat/token', { credentials: 'include' })
+    fetch('/api/token', { credentials: 'include' })
       .then(async (res) => {
         if (cancelled) return;
-        setTokenProbeStatus(res.status);
-        setTokenOk(res.ok);
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          if (data?.token && !cancelled) setCachedToken(data.token);
-        }
+        const data = await res.json().catch(() => ({}));
+        const body = res.ok ? JSON.stringify({ ok: true }) : JSON.stringify(data, null, 2);
+        setTokenDebug({ status: res.status, body });
       })
       .catch(() => {
-        if (!cancelled) {
-          setTokenProbeStatus(0);
-          setTokenOk(false);
-        }
+        if (!cancelled) setTokenDebug({ status: 0, body: 'Network error' });
       });
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (chatReady || !elements) return;
-    const t = setTimeout(() => setShowSlowHint(true), CHAT_READY_TIMEOUT_MS);
-    return () => clearTimeout(t);
-  }, [chatReady, elements]);
-
   const getToken = useCallback(async () => {
     try {
-      const response = await fetch('/api/chat/token', { credentials: 'include' });
+      const response = await fetch('/api/token', { credentials: 'include' });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'No token');
-      if (!data.token) throw new Error('No token');
-      return data.token;
+      setTokenDebug({
+        status: response.status,
+        body:
+          response.ok && (data as { token?: string }).token
+            ? JSON.stringify({ token: '[redacted]', ok: true }, null, 2)
+            : JSON.stringify(data, null, 2),
+      });
+      if (!response.ok) throw new Error((data as { error?: string }).error || `HTTP ${response.status}`);
+      const token = (data as { token?: string }).token;
+      if (!token) throw new Error('No token in response');
+      setTokenError(null);
+      return token;
     } catch (err) {
-      setTokenError(err instanceof Error ? err.message : 'Could not load chat.');
+      const msg = err instanceof Error ? err.message : 'Could not load chat';
+      setTokenError(msg);
       throw err;
     }
   }, []);
 
-  const chatOptions = useMemo(() => ({ channelId }), [channelId]);
+  const chatOptions: ChatElementOptions = useMemo(
+    () => ({ channelId }),
+    [channelId],
+  );
 
-  // No auth token = chat cannot mount the user.
   const needAuth =
-    tokenProbeStatus === 401 ||
-    tokenProbeStatus === 403 ||
-    tokenProbeStatus === 503 ||
-    tokenProbeStatus === 0 ||
+    tokenDebug?.status === 401 ||
+    tokenDebug?.status === 403 ||
+    tokenDebug?.status === 503 ||
     tokenError;
 
-  // Let parent show fallback chat (e.g. Supabase) when Whop auth isn't available.
   useEffect(() => {
     if (needAuth && onAuthRequired) onAuthRequired();
   }, [needAuth, onAuthRequired]);
 
-  if (tokenError || needAuth) {
-    if (onAuthRequired) return null;
-    const message =
-      tokenProbeStatus === 401
-        ? 'Sign in to use chat.'
-        : tokenProbeStatus === 403 || tokenError
-          ? 'Chat needs your Whop account. Link it once in Account Settings to use chat.'
-          : tokenProbeStatus === 503 || tokenProbeStatus === 0
-            ? 'Chat is temporarily unavailable.'
-            : tokenError || 'Chat needs authentication.';
-    const showAccountLink = tokenProbeStatus === 401 || tokenProbeStatus === 403 || tokenError;
-    return (
-      <div
-        className="flex flex-1 flex-col items-center justify-center p-6 gap-3"
-        style={{ backgroundColor: C.surface, border: `1px solid ${C.border}` }}
-      >
-        <p className="text-center text-sm" style={{ color: C.muted }}>
-          {message}
-        </p>
-        {showAccountLink && (
-          <Link
-            href="/account/settings"
-            className="text-sm font-medium underline"
-            style={{ color: C.brand }}
-          >
-            Account Settings
-          </Link>
-        )}
-      </div>
-    );
-  }
-
   if (!elements) {
     return (
-      <div
-        className="flex flex-1 items-center justify-center p-6"
-        style={{ backgroundColor: C.surface, color: C.muted }}
-      >
+      <div className="flex flex-1 items-center justify-center p-6" style={{ backgroundColor: C.surface, color: C.muted }}>
         <p className="text-sm">Loading Whop chat…</p>
       </div>
     );
   }
 
-  // Only mount chat when we have (or can get) an auth token
+  if (needAuth && onAuthRequired) return null;
+
   return (
     <div className="flex flex-1 flex-col min-h-0">
-      {showSlowHint && !chatReady && (
+      {/* Always show status so we can see token + channel (no error = nothing was obvious) */}
+      {tokenDebug && (
         <div
-          className="flex-shrink-0 px-3 py-2 text-xs"
-          style={{ backgroundColor: 'rgba(234,179,8,0.1)', borderBottom: `1px solid ${C.border}`, color: C.muted }}
+          className="flex-shrink-0 mx-2 mt-2 px-3 py-1.5 rounded-lg text-xs font-mono border"
+          style={{
+            backgroundColor: tokenDebug.status === 200 ? '#f0fdf4' : '#fef2f2',
+            borderColor: tokenDebug.status === 200 ? '#86efac' : '#fecaca',
+            color: '#1f2937',
+          }}
         >
-          {tokenOk === false ? (
+          <span>Token: {tokenDebug.status === 200 ? '200 ✓' : tokenDebug.status}</span>
+          <span className="mx-2">·</span>
+          <span>Channel: {channelId}</span>
+          {tokenDebug.status === 200 && (
+            <span className="block mt-1 text-[11px] opacity-80">No chat UI? Check DevTools → Console and → Issues (e.g. iframe/CSP).</span>
+          )}
+          {tokenError && (
             <>
-              Chat needs a Whop account.{' '}
-              <Link href="/account/settings" className="underline" style={{ color: C.brand }}>
-                Link Whop in Account Settings
-              </Link>
-              .
+              <span className="mx-2">·</span>
+              <span style={{ color: '#b91c1c' }}>{tokenError}</span>
             </>
-          ) : (
-            <>Chat is taking longer than usual. Try refreshing the page.</>
+          )}
+          {tokenDebug.status !== 200 && tokenDebug.body && (
+            <pre className="mt-1.5 whitespace-pre-wrap break-all text-[11px]">{tokenDebug.body}</pre>
+          )}
+          {(tokenDebug.status === 403 || tokenDebug.status === 401) && (
+            <Link href="/account/settings" className="inline-block mt-1.5 font-medium underline" style={{ color: C.brand }}>
+              Link Whop in Account Settings →
+            </Link>
           )}
         </div>
       )}
-      <div className="flex-1 min-h-0">
+
+      {/* Give the embed a definite height; 100dvh broke inside the messages panel */}
+      <div className="flex-1 min-h-0 flex flex-col" style={{ minHeight: 360 }}>
         <Elements elements={elements}>
-          <ChatSession token={cachedToken ?? getToken}>
+          <ChatSession token={getToken}>
             <ChatElement
               options={chatOptions}
-              style={{ height: '100%', width: '100%' }}
+              style={{ height: '100%', minHeight: 360, width: '100%' }}
               fallback={
-                <div
-                  className="flex items-center justify-center p-6"
-                  style={{ backgroundColor: C.surface, color: C.muted }}
-                >
+                <div className="flex items-center justify-center p-6" style={{ backgroundColor: C.surface, color: C.muted, minHeight: 360 }}>
                   <p className="text-sm">Connecting to chat…</p>
                 </div>
               }
-              onReady={() => setChatReady(true)}
             />
           </ChatSession>
         </Elements>

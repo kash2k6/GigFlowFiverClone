@@ -37,7 +37,7 @@ export function ChatPanel({
   const [sending, setSending] = useState(false);
   const [whopChannelIdResolved, setWhopChannelIdResolved] = useState<string | null>(null);
   const [whopError, setWhopError] = useState<string | null>(null);
-  const [useWhop, setUseWhop] = useState(false);
+  const [useWhop, setUseWhop] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
@@ -50,7 +50,7 @@ export function ChatPanel({
     if (whopChannelId) return;
     setWhopError(null);
     let cancelled = false;
-    fetch(`/api/conversations/${conversationId}/whop-channel`)
+    fetch(`/api/conversations/${conversationId}/whop-channel`, { credentials: 'include' })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (cancelled) return;
@@ -149,7 +149,7 @@ export function ChatPanel({
       )}
       {/* Whop live chat when channel exists and auth OK; otherwise Supabase chat. See docs/WHOP_CHAT_SETUP.md */}
       {showWhop ? (
-        <div className="flex-1 min-h-0 w-full">
+        <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
           <WhopChatEmbed
             channelId={whopChannelId}
             onAuthRequired={() => setUseWhop(false)}
