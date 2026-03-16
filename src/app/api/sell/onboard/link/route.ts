@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { getAppBaseUrl } from '@/lib/app-url';
 
 export async function GET() {
   const supabase = await createClient();
@@ -28,7 +29,7 @@ export async function GET() {
     .eq('user_id', user.id)
     .single();
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const baseUrl = getAppBaseUrl();
   const whopBaseUrl = baseUrl.replace(/^http:\/\//, 'https://');
   const returnUrl = `${whopBaseUrl}/sell/kyc/return`;
 

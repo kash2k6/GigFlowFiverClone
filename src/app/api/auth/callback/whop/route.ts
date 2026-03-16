@@ -2,9 +2,12 @@ import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
+import { getAppBaseUrl } from '@/lib/app-url';
+
 const STORAGE_KEY = 'whop_oauth_pkce';
 
 export async function GET(request: Request) {
+  const baseUrl = getAppBaseUrl();
   const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
   const state = searchParams.get('state');
@@ -15,15 +18,11 @@ export async function GET(request: Request) {
   cookieStore.delete(STORAGE_KEY);
 
   if (error) {
-    return NextResponse.redirect(
-      `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login?error=${error}`
-    );
+    return NextResponse.redirect(`${baseUrl}/login?error=${error}`);
   }
 
   if (!code || !state || !storedRaw) {
-    return NextResponse.redirect(
-      `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login?error=invalid_callback`
-    );
+    return NextResponse.redirect(`${baseUrl}/login?error=invalid_callback`);
   }
 
   const stored = JSON.parse(storedRaw) as {
@@ -33,12 +32,8 @@ export async function GET(request: Request) {
     userId?: string;
   };
   if (state !== stored.state) {
-    return NextResponse.redirect(
-      `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login?error=invalid_state`
-    );
+    return NextResponse.redirect(`${baseUrl}/login?error=invalid_state`);
   }
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   const clientId = (process.env.WHOP_OAUTH_CLIENT_ID ?? '').trim();
   const clientSecret = (process.env.WHOP_OAUTH_CLIENT_SECRET ?? '').trim();
   const redirectUri = (
@@ -149,7 +144,7 @@ export async function GET(request: Request) {
     });
     if (createError || !newUser.user) {
       return NextResponse.redirect(
-        `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login?error=create_user`
+        `${baseUrl}/login?error=create_user`
       );
     }
     userId = newUser.user.id;

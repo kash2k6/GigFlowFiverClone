@@ -24,8 +24,8 @@ async function sha256(str: string) {
 export async function GET() {
   const clientId = process.env.WHOP_OAUTH_CLIENT_ID;
   const redirectUri =
-    process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI ||
-    `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/callback/whop`;
+    process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI?.trim() ||
+    `${process.env.NEXT_PUBLIC_APP_URL?.trim() || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000')}/api/auth/callback/whop`;
 
   if (!clientId) {
     return NextResponse.json({ error: 'Whop OAuth not configured' }, { status: 500 });
@@ -34,7 +34,8 @@ export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.redirect(new URL('/login?next=/account/settings', process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'));
+    const linkBaseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
+    return NextResponse.redirect(new URL('/login?next=/account/settings', linkBaseUrl));
   }
 
   const pkce = {

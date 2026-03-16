@@ -1,13 +1,15 @@
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { getAppBaseUrl } from '@/lib/app-url';
 
 export async function GET() {
+  const baseUrl = getAppBaseUrl();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user?.email) {
-    return NextResponse.redirect(new URL('/login', process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'));
+    return NextResponse.redirect(new URL('/login', baseUrl));
   }
 
   const supabaseAdmin = createSupabaseAdmin(
@@ -28,7 +30,6 @@ export async function GET() {
     .eq('user_id', user.id)
     .single();
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   // Whop requires return_url and refresh_url to use https://
   const whopBaseUrl = baseUrl.replace(/^http:\/\//, 'https://');
 
@@ -56,9 +57,7 @@ export async function GET() {
   }
 
   if (!process.env.WHOP_API_KEY || !process.env.WHOP_PLATFORM_COMPANY_ID) {
-    return NextResponse.redirect(
-      new URL('/sell/onboarding?error=whop_not_configured', process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000')
-    );
+    return NextResponse.redirect(new URL('/sell/onboarding?error=whop_not_configured', baseUrl));
   }
 
   try {

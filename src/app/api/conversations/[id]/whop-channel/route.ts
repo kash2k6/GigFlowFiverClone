@@ -13,9 +13,10 @@ export async function GET(
 ) {
   try {
     const { id: conversationId } = await params;
-    const apiKey = process.env.WHOP_API_KEY;
+    // Use App API key for DM create if set (has dms:channel:manage); else Company API key
+    const apiKey = process.env.WHOP_APP_API_KEY?.trim() || process.env.WHOP_API_KEY?.trim();
     if (!apiKey) {
-      return NextResponse.json({ error: 'Whop not configured' }, { status: 503 });
+      return NextResponse.json({ error: 'Whop not configured (set WHOP_API_KEY or WHOP_APP_API_KEY)' }, { status: 503 });
     }
 
     const supabase = await createClient();
@@ -93,10 +94,21 @@ export async function GET(
         .eq('id', conversationId);
 
       return NextResponse.json({ channelId: dmChannel.id });
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('[whop-channel] create DM failed', err);
+      const errStr = typeof err === 'object' && err !== null ? JSON.stringify(err) : String(err);
+      const isPermissionError = errStr.includes('dms:channel:manage');
+      if (isPermissionError) {
+        return NextResponse.json(
+          {
+            error: 'Whop API key is missing dms:channel:manage. Add it in Whop Dashboard → Developer → API Keys → your key → Permissions.',
+            code: 'WHOP_KEY_PERMISSION',
+          },
+          { status: 502 }
+        );
+      }
       return NextResponse.json(
-        { error: 'Could not create Whop chat channel. The buyer may need a Whop account.' },
+        { error: 'Could not create Whop chat channel. The buyer may need a Whop account, or your API key may need dms:channel:manage.' },
         { status: 502 }
       );
     }

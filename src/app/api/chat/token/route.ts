@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Whop from '@whop/sdk';
 import { createClient } from '@/lib/supabase/server';
+import { getAppBaseUrl } from '@/lib/app-url';
 
 const CHAT_SCOPES = [
   'chat:read',
@@ -77,7 +78,7 @@ export async function GET() {
     if (profile?.whop_refresh_token && clientId && clientSecret) {
       const redirectUri =
         process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI?.trim() ||
-        `${process.env.NEXT_PUBLIC_APP_URL || ''}/api/auth/callback/whop`;
+        `${getAppBaseUrl()}/api/auth/callback/whop`;
       const tokenRes = await fetch('https://api.whop.com/oauth/token', {
         method: 'POST',
         headers: {

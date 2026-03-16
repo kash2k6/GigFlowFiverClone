@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Whop from '@whop/sdk';
 import { createClient } from '@/lib/supabase/server';
+import { getAppBaseUrl } from '@/lib/app-url';
 
 export async function GET() {
   try {
@@ -30,7 +31,7 @@ export async function GET() {
       company_id: seller.whop_company_id,
     });
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const baseUrl = getAppBaseUrl();
     const redirectUrl = `${baseUrl.replace(/^http:\/\//, 'https://')}/sell/dashboard`;
 
     return NextResponse.json({ token, companyId: seller.whop_company_id, redirectUrl });

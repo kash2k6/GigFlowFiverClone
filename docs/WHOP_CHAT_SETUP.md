@@ -45,7 +45,14 @@ To show a conversation in Whop chat you need a **channel ID**. We use a **DM cha
   - `with_user_ids`: seller and buyer Whop user IDs (or buyer email if only one has linked Whop)
   - `custom_name`: optional (e.g. "Gig conversation")
 
-Both buyer and seller must be identifiable (Whop account linked in Account Settings, or buyer email). If the DM create fails, we return **502**.
+Both buyer and seller must be identifiable (Whop account linked in Account Settings, or buyer email).
+
+**Company vs App API key:** The app uses **`WHOP_API_KEY`** everywhere (checkout, sell, payouts, chat). That’s usually a **Company API key** from your platform company. Create DM channel requires **`dms:channel:manage`**. If your **Company API key** doesn’t allow that permission in the dashboard, you need an **App API key** for chat:
+
+- **Company API key** – Developer → API Keys → Create (your own company). Use for payments, KYC, payouts. May not list DM permissions.
+- **App API key** – Developer → Create app → use the app’s API key (Environment variables). Use when you need DM/chat: Create DM channel accepts “company API key, app API key, or user OAuth token.”
+
+**What to do:** First try adding **dms:channel:manage** (and **dms:read**, **dms:message:manage**) to your existing Company key in [Whop Dashboard](https://whop.com/dashboard/) → Developer → API Keys → your key → Permissions. If that permission isn’t available for Company keys, create an App (Developer → Create app), copy the app’s API key, and set **`WHOP_APP_API_KEY`** in `.env.local`. The whop-channel route uses **`WHOP_APP_API_KEY`** when set, otherwise **`WHOP_API_KEY`**, so you can keep one key for payments and use the app key only for chat/DM.
 
 ## 4. Display the chat
 

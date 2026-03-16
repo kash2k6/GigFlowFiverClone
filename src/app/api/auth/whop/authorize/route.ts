@@ -18,7 +18,8 @@ async function sha256(str: string) {
 
 export async function GET() {
   const clientId = process.env.WHOP_OAUTH_CLIENT_ID;
-  const redirectUri = process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI || `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/callback/whop`;
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || (typeof process.env.VERCEL_URL === 'string' ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
+  const redirectUri = process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI?.trim() || `${baseUrl}/api/auth/callback/whop`;
 
   if (!clientId) {
     return NextResponse.json({ error: 'Whop OAuth not configured' }, { status: 500 });
