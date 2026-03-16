@@ -20,26 +20,20 @@ import { loadWhopElements } from "@whop/embedded-components-vanilla-js";
 
 ## 2. Authentication (token endpoint)
 
-Chat needs a **user** identity, not just a company. Per [Whop Chat Authentication](https://docs.whop.com/developer/guides/chat/authentication):
+Per [Whop Chat Authentication](https://docs.whop.com/developer/guides/chat/authentication) and [Create access token](https://docs.whop.com/api-reference/access-tokens/create-access-token): the token endpoint can return **either** an OAuth access token **or** a token from Create Access Token (API key + `company_id` or `user_id`). Both work with embedded components — **OAuth is not required** when we can issue a token via the API.
 
-- **Option A – SDK OAuth:** User signs in with Whop; SDK manages tokens.
-- **Option B – Bring your own tokens:** Your backend exposes an endpoint that returns a valid **OAuth access token** for the current user (with the scopes below). The chat UI calls `getToken()` → `fetch("/api/token")` and uses `data.token`.
+We use `/api/chat/token` in this order:
 
-Required OAuth scopes for chat:
+1. **OAuth refresh** — if profile has `whop_refresh_token`, return a fresh OAuth access token.
+2. **Create Access Token with `user_id`** — if profile has `whop_user_id`, call the API with API key + `user_id` and chat scopes; **no OAuth needed**.
+3. **Create Access Token with `company_id`** — for sellers with `whop_company_id`; **no OAuth needed**.
 
-- `openid`, `profile`, `email`
-- `chat:message:create`, `chat:read`
-- `dms:read`, `dms:message:manage`, `dms:channel:manage`
-- `support_chat:read`, `support_chat:message:create`
+So once a user has `whop_user_id` (e.g. from linking once or from another flow), we can issue a chat token without OAuth. Sellers with `whop_company_id` always get a company-scoped token without linking.
 
-We currently have:
+Required scopes for chat: `chat:read`, `chat:message:create`, `dms:read`, `dms:message:manage`, `dms:channel:manage`.
 
-- `/api/chat/token`: (1) **User OAuth** — if profile has `whop_refresh_token`, we return a fresh OAuth access token (user sees Whop once when linking). (2) **Create Access Token** — for sellers with `whop_company_id`, we call [Create access token](https://docs.whop.com/api-reference/access-tokens/create-access-token) with API key + `company_id`; **sellers never see "Whop" for chat**.
-- Whop OAuth callback at `/api/auth/callback/whop` persists `whop_refresh_token` and `whop_user_id` on profiles (link flow at `/api/auth/whop/link`) for “bring your own tokens.”
-
-**Avoiding "Whop" in the UI:** Sellers get a token via Create Access Token (API key + company_id) only — they never see Whop for chat. Buyers need to link Whop once (OAuth) to get a user identity in DMs; Whop has no API to create a user by email and then call Create Access Token with user_id without that user having a Whop identity.
-
-We have implemented the above: link flow, profile storage, and `/api/chat/token`; the frontend calls it in `getToken()` for `ChatSession`.
+- Whop OAuth callback at `/api/auth/callback/whop` stores `whop_refresh_token` and `whop_user_id` (link flow at `/api/auth/whop/link`).
+- If the API key does not have permission to create a token for a given `user_id`, we fall back to seller company token or 403.
 
 ## 3. Create a Whop DM channel
 
@@ -86,7 +80,7 @@ When token and channelId are available (user linked or seller company + both sid
 | Requirement              | Status |
 |--------------------------|--------|
 | SDK with ChatElement     | Using 0.0.13-beta+ with Chat |
-| Token                    | User OAuth (refresh) or Create Access Token (company_id) for sellers |
+| Token                    | OAuth refresh, or Create Access Token (user_id or company_id) — OAuth not required when we have whop_user_id or company |
 | Channel ID (DM)          | API exists; both users need Whop identity for DMs |
 | Frontend ChatElement     | Ready; WhopChatEmbed in ChatPanel |
 

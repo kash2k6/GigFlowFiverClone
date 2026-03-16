@@ -37,9 +37,11 @@ export function ChatPanel({
   const [sending, setSending] = useState(false);
   const [whopChannelIdResolved, setWhopChannelIdResolved] = useState<string | null>(null);
   const [whopError, setWhopError] = useState<string | null>(null);
+  const [useWhop, setUseWhop] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
+  const showWhop = Boolean(whopChannelId && useWhop);
 
   const supabase = createClient();
 
@@ -145,12 +147,16 @@ export function ChatPanel({
           </Link>
         </div>
       )}
-      {/* Whop live chat (when channel exists); else our Supabase chat. See docs/WHOP_CHAT_SETUP.md */}
-      {whopChannelId ? (
+      {/* Whop live chat when channel exists and auth OK; otherwise Supabase chat. See docs/WHOP_CHAT_SETUP.md */}
+      {showWhop ? (
         <div className="flex-1 min-h-0 w-full">
-          <WhopChatEmbed channelId={whopChannelId} />
+          <WhopChatEmbed
+            channelId={whopChannelId}
+            onAuthRequired={() => setUseWhop(false)}
+          />
         </div>
-      ) : (
+      ) : null}
+      {!showWhop && (
         <>
       {whopError && (
         <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>

@@ -2,11 +2,21 @@ import { NextResponse } from 'next/server';
 import Whop from '@whop/sdk';
 import { createClient } from '@/lib/supabase/server';
 
+const CHAT_SCOPES = [
+  'chat:read',
+  'chat:message:create',
+  'dms:read',
+  'dms:message:manage',
+  'dms:channel:manage',
+  'support_chat:read',
+  'support_chat:message:create',
+] as const;
+
 /**
  * Returns a short-lived Whop access token for embedding Whop Chat (ChatElement).
- * Prefers user OAuth token (from whop_refresh_token) so both buyer and seller
- * can chat. Falls back to company-scoped token for sellers without linked Whop.
- * See: https://docs.whop.com/developer/guides/chat/chat-element
+ * Whop docs: token can be OAuth OR from Create Access Token (company_id or user_id) — both work with embedded components.
+ * Order: (1) OAuth refresh if we have whop_refresh_token, (2) Create token with user_id if we have whop_user_id, (3) Create token with company_id for sellers.
+ * See: https://docs.whop.com/developer/guides/chat/authentication and https://docs.whop.com/api-reference/access-tokens/create-access-token
  */
 export async function GET() {
   try {
@@ -18,10 +28,11 @@ export async function GET() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('whop_refresh_token')
+      .select('whop_refresh_token, whop_user_id')
       .eq('user_id', user.id)
       .single();
 
+    // 1) OAuth: if we have a refresh token, get a new access token
     if (profile?.whop_refresh_token && process.env.WHOP_OAUTH_CLIENT_ID && process.env.WHOP_OAUTH_CLIENT_SECRET) {
       const redirectUri =
         process.env.NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI ||
@@ -46,31 +57,45 @@ export async function GET() {
     const apiKey = process.env.WHOP_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        { error: 'Link your Whop account in settings to use chat, or Whop is not configured' },
+        { error: 'Whop is not configured for chat' },
         { status: 503 }
       );
     }
 
+    const whop = new Whop({ apiKey });
+
+    // 2) Create Access Token with user_id (no OAuth needed) — works with embedded components per Whop docs
+    if (profile?.whop_user_id?.trim()) {
+      try {
+        const { token } = await whop.accessTokens.create({
+          user_id: profile.whop_user_id.trim(),
+          scoped_actions: [...CHAT_SCOPES],
+        });
+        return NextResponse.json({ token });
+      } catch {
+        // API key may not have permission for this user; fall through to seller path
+      }
+    }
+
+    // 3) Create Access Token with company_id for sellers (no OAuth needed)
     const { data: seller } = await supabase
       .from('seller_accounts')
       .select('whop_company_id')
       .eq('user_id', user.id)
       .single();
 
-    if (!seller?.whop_company_id) {
-      return NextResponse.json(
-        { error: 'Link your Whop account in Account Settings to use live chat' },
-        { status: 403 }
-      );
+    if (seller?.whop_company_id) {
+      const { token } = await whop.accessTokens.create({
+        company_id: seller.whop_company_id,
+        scoped_actions: [...CHAT_SCOPES],
+      });
+      return NextResponse.json({ token });
     }
 
-    const whop = new Whop({ apiKey });
-    const { token } = await whop.accessTokens.create({
-      company_id: seller.whop_company_id,
-      scoped_actions: ['chat:read', 'chat:message:create', 'dms:read', 'dms:message:manage', 'dms:channel:manage'],
-    });
-
-    return NextResponse.json({ token });
+    return NextResponse.json(
+      { error: 'Link your Whop account in Account Settings to use live chat' },
+      { status: 403 }
+    );
   } catch (err) {
     console.error('[chat token]', err);
     return NextResponse.json({ error: 'Failed to create chat token' }, { status: 500 });
