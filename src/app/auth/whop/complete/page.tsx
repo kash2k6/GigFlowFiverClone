@@ -2,13 +2,13 @@
 
 import { createClient } from '@/lib/supabase/client';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Logo } from '@/components/gigflow/design-system';
 import { C } from '@/components/gigflow/design-system';
 import { Check } from 'lucide-react';
 
-export default function WhopCompletePage() {
+function WhopCompleteContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -108,5 +108,32 @@ export default function WhopCompletePage() {
         )}
       </div>
     </div>
+  );
+}
+
+function WhopCompleteFallback() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center px-6" style={{ backgroundColor: C.white }}>
+      <div className="w-full max-w-[400px] text-center">
+        <Link href="/" className="inline-block mb-10">
+          <Logo />
+        </Link>
+        <div
+          className="mx-auto mb-6 h-16 w-16 rounded-2xl border-2 border-t-transparent animate-spin"
+          style={{ borderColor: C.brand, borderTopColor: 'transparent' }}
+        />
+        <p className="text-sm" style={{ color: C.muted }}>
+          Loading…
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default function WhopCompletePage() {
+  return (
+    <Suspense fallback={<WhopCompleteFallback />}>
+      <WhopCompleteContent />
+    </Suspense>
   );
 }

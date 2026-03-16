@@ -148,10 +148,10 @@ export function ChatPanel({
         </div>
       )}
       {/* Whop live chat when channel exists and auth OK; otherwise Supabase chat. See docs/WHOP_CHAT_SETUP.md */}
-      {showWhop ? (
+      {showWhop && whopChannelId ? (
         <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
           <WhopChatEmbed
-            channelId={whopChannelId}
+            channelId={whopChannelId as string}
             onAuthRequired={() => setUseWhop(false)}
           />
         </div>
