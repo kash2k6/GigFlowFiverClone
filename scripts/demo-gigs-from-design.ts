@@ -6,6 +6,9 @@
  * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (.env.local).
  * Run: npx tsx scripts/demo-gigs-from-design.ts
  *
+ * Demo user avatars are uploaded to Supabase Storage (avatars bucket) so they load
+ * regardless of app origin (localhost vs production).
+ *
  * Env:
  *   DEMO_COPY_IMAGES=1   Copy Design/public/images to public/images (default: 1)
  *   DEMO_UPDATE_GIGS=1  Update existing gigs with empty gallery (default: 1)
@@ -18,6 +21,8 @@ import { createClient } from '@supabase/supabase-js';
 import { readFileSync, existsSync, mkdirSync, copyFileSync, readdirSync } from 'fs';
 import { resolve, join } from 'path';
 
+const AVATARS_BUCKET = 'avatars';
+
 const envPath = resolve(process.cwd(), '.env.local');
 if (existsSync(envPath)) {
   const content = readFileSync(envPath, 'utf8');
@@ -29,7 +34,6 @@ if (existsSync(envPath)) {
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 const COPY_IMAGES = (process.env.DEMO_COPY_IMAGES ?? '1') === '1';
 const UPDATE_GIGS = (process.env.DEMO_UPDATE_GIGS ?? '1') === '1';
 const CREATE_USERS = (process.env.DEMO_CREATE_USERS ?? '1') === '1';
@@ -116,6 +120,40 @@ function copyDesignImagesToPublic() {
   console.log(`Copied ${files.length} files from Design/public/images to public/images`);
 }
 
+/** Resolve avatar path (e.g. /images/avatar-1.jpg) to a local file path. Prefers public/, then Design/public/. */
+function resolveAvatarPath(avatarPath: string): string | null {
+  const base = process.cwd();
+  const inPublic = resolve(base, 'public', avatarPath.replace(/^\//, ''));
+  if (existsSync(inPublic)) return inPublic;
+  const inDesign = resolve(base, 'Design/public', avatarPath.replace(/^\//, ''));
+  if (existsSync(inDesign)) return inDesign;
+  return null;
+}
+
+/** Upload a local avatar file to Supabase Storage (avatars bucket) and return the public URL. */
+async function uploadAvatarToStorage(
+  supabase: ReturnType<typeof createClient>,
+  localFilePath: string,
+  userId: string
+): Promise<string | null> {
+  try {
+    const buffer = readFileSync(localFilePath);
+    const path = `${userId}/avatar.jpg`;
+    const { error } = await supabase.storage
+      .from(AVATARS_BUCKET)
+      .upload(path, buffer, { contentType: 'image/jpeg', upsert: true });
+    if (error) {
+      console.warn('  Storage upload failed:', error.message);
+      return null;
+    }
+    const { data } = supabase.storage.from(AVATARS_BUCKET).getPublicUrl(path);
+    return data.publicUrl;
+  } catch (e) {
+    console.warn('  Avatar read/upload error:', e);
+    return null;
+  }
+}
+
 async function main() {
   if (COPY_IMAGES) copyDesignImagesToPublic();
 
@@ -125,7 +163,6 @@ async function main() {
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const avatarUrl = (path: string) => (path.startsWith('http') ? path : `${BASE_URL}${path}`);
 
   // ─── Update existing gigs with no gallery ─────────────────────────────────
   if (UPDATE_GIGS) {
@@ -179,32 +216,51 @@ async function main() {
     for (const person of DEMO_PEOPLE) {
       const email = `demo-${person.username}@gigflow-demo.local`;
       const { data: existing } = await supabase.from('profiles').select('user_id').eq('email', email).single();
+      let userId: string;
       if (existing?.user_id) {
-        userIdByDisplayName[person.displayName] = existing.user_id;
+        userId = existing.user_id;
+        userIdByDisplayName[person.displayName] = userId;
         console.log(`  Exists: ${person.displayName}`);
-        continue;
+      } else {
+        const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
+          email,
+          password: DEMO_PASSWORD,
+          email_confirm: true,
+          user_metadata: { full_name: person.displayName },
+        });
+        if (authErr || !authUser?.user?.id) {
+          console.error(`  Failed to create user ${person.displayName}:`, authErr?.message);
+          continue;
+        }
+        userId = authUser.user.id;
+        userIdByDisplayName[person.displayName] = userId;
+        console.log(`  Created: ${person.displayName} (${person.isSeller ? 'seller' : 'buyer'})`);
       }
-      const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
-        email,
-        password: DEMO_PASSWORD,
-        email_confirm: true,
-        user_metadata: { full_name: person.displayName },
-      });
-      if (authErr || !authUser?.user?.id) {
-        console.error(`  Failed to create user ${person.displayName}:`, authErr?.message);
-        continue;
+      // Upload avatar to Supabase Storage so it loads everywhere (not tied to app origin)
+      const localPath = resolveAvatarPath(person.avatar);
+      const avatarUrl = localPath
+        ? await uploadAvatarToStorage(supabase, localPath, userId)
+        : null;
+      if (avatarUrl) {
+        await supabase
+          .from('profiles')
+          .update({
+            username: person.username,
+            display_name: person.displayName,
+            avatar_url: avatarUrl,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId);
+      } else {
+        await supabase
+          .from('profiles')
+          .update({
+            username: person.username,
+            display_name: person.displayName,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId);
       }
-      const userId = authUser.user.id;
-      userIdByDisplayName[person.displayName] = userId;
-      await supabase
-        .from('profiles')
-        .update({
-          username: person.username,
-          display_name: person.displayName,
-          avatar_url: avatarUrl(person.avatar),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('user_id', userId);
       if (person.isSeller) {
         const now = new Date().toISOString();
         await supabase.from('seller_accounts').upsert(
@@ -212,7 +268,6 @@ async function main() {
           { onConflict: 'user_id' }
         );
       }
-      console.log(`  Created: ${person.displayName} (${person.isSeller ? 'seller' : 'buyer'})`);
     }
     console.log(`Demo users ready.`);
   }
