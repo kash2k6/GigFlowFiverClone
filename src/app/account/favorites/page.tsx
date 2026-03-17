@@ -73,9 +73,9 @@ export default async function FavoritesPage() {
   });
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavAccount />
-      <div className="mx-auto max-w-5xl px-6 py-8">
+      <div className="flex-1 mx-auto w-full max-w-5xl px-6 py-8">
         <h1 className="mb-6 text-2xl font-bold" style={{ color: C.ink }}>
           Saved services
         </h1>

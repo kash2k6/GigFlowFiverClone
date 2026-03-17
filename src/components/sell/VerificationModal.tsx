@@ -2,6 +2,7 @@
 
 import { useEffect, useCallback, useState } from 'react';
 import { X } from 'lucide-react';
+import { getFriendlyKycStatus } from '@/lib/kyc-status';
 
 interface VerificationModalProps {
   isOpen: boolean;
@@ -69,7 +70,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
       const data = await res.json();
       if (!res.ok || !data.url) {
         setError(data.error === 'whop_not_configured'
-          ? 'Verification is not configured. Please contact support.'
+          ? 'Verification is temporarily unavailable. Please contact support.'
           : 'Could not start verification. Please try again.');
         setStartingVerification(false);
         return;
@@ -109,7 +110,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
           style={{ borderBottom: '1px solid var(--gray-200)' }}
         >
           <h2 className="text-lg font-semibold" style={{ color: 'var(--black)' }}>
-            Complete verification
+            Identity verification
           </h2>
           <div className="flex items-center gap-2">
             <a
@@ -119,7 +120,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
               className="text-sm font-medium hover:underline"
               style={{ color: 'var(--gray-600)' }}
             >
-              Open in new tab
+              Open in new tab if needed
             </a>
             <button
               type="button"
@@ -133,7 +134,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
         </div>
         <iframe
           src={kycUrl}
-          title="Whop verification"
+          title="Identity verification"
           className="flex-1 w-full min-h-0 border-0"
           sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
         />
@@ -157,7 +158,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
           style={{ borderBottom: '1px solid var(--gray-200)' }}
         >
           <h2 className="text-lg font-semibold" style={{ color: 'var(--black)' }}>
-            Verification status
+            Identity verification
           </h2>
           <button
             type="button"
@@ -224,7 +225,7 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
                 <>
                   <div className="text-center">
                     <p className="font-medium" style={{ color: 'var(--black)' }}>
-                      Status: {status || 'not_started'}
+                      Status: {getFriendlyKycStatus(status)}
                     </p>
                     <p className="mt-1 text-sm" style={{ color: 'var(--gray-600)' }}>
                       Complete identity verification to publish gigs and receive payouts.

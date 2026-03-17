@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { Badge } from '@/components/ui';
+import { getFriendlyKycStatus } from '@/lib/kyc-status';
 
 function maskCompanyId(id: string | null): string {
   if (!id) return '—';
@@ -29,8 +30,8 @@ export default async function AdminSellersPage() {
 
   const kycVariant = (s: string) => {
     if (s === 'verified') return 'success';
-    if (s === 'pending' || s === 'unstarted') return 'warning';
-    if (s === 'failed') return 'error';
+    if (s === 'pending' || s === 'unstarted' || s === 'not_started') return 'warning';
+    if (s === 'failed' || s === 'rejected') return 'error';
     return 'default';
   };
 
@@ -89,7 +90,7 @@ export default async function AdminSellersPage() {
                       </td>
                       <td className="px-6 py-4">
                         <Badge variant={kycVariant(seller.kyc_status)}>
-                          {seller.kyc_status}
+                          {getFriendlyKycStatus(seller.kyc_status)}
                         </Badge>
                       </td>
                       <td className="px-6 py-4 font-mono text-xs" style={{ color: 'var(--gray-500)' }}>

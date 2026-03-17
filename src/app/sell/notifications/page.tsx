@@ -41,9 +41,9 @@ export default async function SellNotificationsPage() {
   };
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavAccount />
-      <div className="mx-auto max-w-2xl px-6 py-8">
+      <div className="flex-1 mx-auto w-full max-w-2xl px-6 py-8">
         <div className="mb-6 flex items-center justify-between">
           <h1 className="text-2xl font-bold" style={{ color: C.ink }}>
             Notifications

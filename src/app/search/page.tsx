@@ -101,15 +101,17 @@ export default async function SearchPage({
   });
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavbarClient />
-      <SearchContent
+      <div className="flex-1">
+        <SearchContent
         gigs={gigsWithMeta}
         categories={categories}
         categorySlug={categorySlug || null}
         sort={sort}
         q={q}
       />
+      </div>
       <Footer />
     </div>
   );

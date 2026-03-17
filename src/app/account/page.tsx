@@ -170,14 +170,16 @@ export default async function AccountPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavAccount />
-      <AccountWorkspace
+      <div className="flex-1">
+        <AccountWorkspace
         buyerOrders={buyerOrdersFormatted}
         sellerOrders={sellerOrdersFormatted}
         sellerStats={sellerStats}
         isSeller={isSeller}
       />
+      </div>
       <Footer />
     </div>
   );

@@ -131,9 +131,9 @@ export default async function HomePage() {
   });
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.white }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.white }}>
       <NavbarClient user={user} />
-
+      <div className="flex-1">
       {/* Hero */}
       <section className="relative pt-24 pb-20 px-4 sm:px-6 overflow-hidden">
         <div className="absolute top-0 right-0 w-[600px] h-[600px] rounded-full blur-[120px] opacity-10 pointer-events-none" style={{ background: `radial-gradient(circle, ${C.brand}, transparent)` }} />
@@ -382,6 +382,7 @@ export default async function HomePage() {
         </div>
       </section>
 
+      </div>
       <Footer />
     </div>
   );

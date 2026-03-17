@@ -6,6 +6,7 @@ import { VerificationButton } from '@/components/sell/VerificationButton';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { getWhopVerificationStatus } from '@/lib/whop-verification';
+import { getFriendlyKycStatus } from '@/lib/kyc-status';
 
 export default async function KycStatusPage({
   searchParams,
@@ -74,7 +75,7 @@ export default async function KycStatusPage({
       <div className="mx-auto max-w-2xl px-6 py-12">
         <div className="rounded-2xl p-8" style={{ backgroundColor: 'var(--white)' }}>
           <h1 className="mb-2 text-2xl font-bold" style={{ color: 'var(--black)' }}>
-            KYC Verification
+            Identity verification
           </h1>
           <p className="mb-8" style={{ color: 'var(--gray-600)' }}>
             {isVerified
@@ -83,7 +84,7 @@ export default async function KycStatusPage({
           </p>
           {params.error === 'whop_not_configured' && (
             <div className="mb-6 rounded-lg bg-[#FEE2E2] p-4 text-sm text-[#DC2626]">
-              Seller verification is not configured. Please contact support.
+              Verification is temporarily unavailable. Please contact support.
             </div>
           )}
           {params.error === 'link_failed' && (
@@ -93,7 +94,7 @@ export default async function KycStatusPage({
           )}
           <div className="mb-8 rounded-xl p-4" style={{ backgroundColor: 'var(--gray-100)' }}>
             <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
-              Status: <strong>{displayStatus}</strong>
+              Status: <strong>{getFriendlyKycStatus(displayStatus)}</strong>
             </p>
           </div>
           {!isVerified && (

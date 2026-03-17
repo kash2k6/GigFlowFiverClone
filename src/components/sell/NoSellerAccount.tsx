@@ -14,7 +14,7 @@ interface NoSellerAccountProps {
 export function NoSellerAccount({ context, error }: NoSellerAccountProps) {
   const contextLine = context
     ? `${context} you need a seller account.`
-    : 'Start selling your services. Set up your seller account to get started.';
+    : 'Start selling your services. Set up your seller account to continue.';
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
@@ -36,7 +36,7 @@ export function NoSellerAccount({ context, error }: NoSellerAccountProps) {
               className="mb-6 rounded-xl p-4 text-sm"
               style={{ backgroundColor: 'rgba(239,68,68,0.08)', color: C.error }}
             >
-              Seller onboarding is not configured. Please set WHOP_API_KEY and WHOP_PLATFORM_COMPANY_ID in your environment.
+              Verification is temporarily unavailable. Please contact support.
             </div>
           )}
           {error === 'onboard_failed' && (
@@ -103,11 +103,11 @@ export function NoSellerAccount({ context, error }: NoSellerAccountProps) {
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-8 py-4 text-base font-semibold text-white transition-all hover:opacity-90 active:scale-[0.98]"
             style={{ backgroundColor: C.brand }}
           >
-            Get Started
+            Continue to verification
           </VerificationButton>
 
           <p className="mt-6 text-center text-sm" style={{ color: C.muted }}>
-            Takes about 5 minutes. Verification opens in a window—no redirect.
+            Verification is completed in this window. You will not leave gigflow.
           </p>
         </div>
       </div>

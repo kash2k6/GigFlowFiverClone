@@ -59,11 +59,11 @@ export default async function BecomeSellerPage({
             Become a Seller
           </h1>
           <p className="mb-8" style={{ color: 'var(--gray-600)' }}>
-            Start selling your services on gigflow. Complete the steps below to get started.
+            Start selling your services on gigflow. Complete the steps below.
           </p>
           {params.error === 'whop_not_configured' && (
             <div className="mb-6 rounded-lg bg-[#FEE2E2] p-4 text-sm text-[#DC2626]">
-              Seller onboarding is not configured. Please set WHOP_API_KEY and WHOP_PLATFORM_COMPANY_ID in your environment.
+              Verification is temporarily unavailable. Please contact support.
             </div>
           )}
           {params.error === 'onboard_failed' && (
@@ -101,7 +101,7 @@ export default async function BecomeSellerPage({
             </li>
           </ol>
           <VerificationButton className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--primary)] px-8 py-4 text-base font-medium text-white transition-all hover:opacity-90">
-            Get Started
+            Continue to verification
           </VerificationButton>
         </div>
       </div>

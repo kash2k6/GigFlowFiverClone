@@ -105,11 +105,21 @@ export function WhopChatEmbed({ channelId, onAuthRequired }: WhopChatEmbedProps)
   LOG('Embed step 8 — rendering Elements/ChatSession/ChatElement', { channelId });
   return (
     <div className="flex flex-1 flex-col min-h-0 h-full">
-      <div className="flex-shrink-0 px-2 py-1 text-xs text-gray-500">
-        {chatReady ? 'Chat ready' : 'Connecting…'}
-      </div>
       {/* Absolute fill so the embed (iframe) gets a definite size; otherwise skeleton can show and input stays disabled. */}
       <div className="flex-1 min-h-0 w-full relative" style={{ minHeight: 360 }}>
+        {/* Clean loading overlay until embed is ready — no "Connecting" / "Chat ready" text */}
+        {!chatReady && (
+          <div
+            className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--gray-50)] transition-opacity duration-300"
+            style={{ minHeight: 360 }}
+            aria-hidden={chatReady}
+          >
+            <div
+              className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--gray-200)]"
+              style={{ borderTopColor: 'var(--primary)' }}
+            />
+          </div>
+        )}
         <div
           className="absolute inset-0 w-full h-full"
           style={{ minHeight: 360 }}

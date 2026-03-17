@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 
 export default function KycReturnPage() {
   useEffect(() => {
@@ -12,7 +13,7 @@ export default function KycReturnPage() {
       window.opener.postMessage?.({ type: 'whop-verification-complete' }, '*');
       window.close();
     } else {
-      // Loaded directly (e.g. full redirect) - navigate to KYC page
+      // Loaded directly (e.g. full redirect) - stay on site, go to KYC status
       window.location.href = '/sell/kyc';
     }
   }, []);
@@ -35,9 +36,16 @@ export default function KycReturnPage() {
         <h1 className="mb-2 text-xl font-bold" style={{ color: 'var(--black)' }}>
           Verification complete
         </h1>
-        <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
-          You can close this window and return to gigflow.
+        <p className="mb-6 text-sm" style={{ color: 'var(--gray-600)' }}>
+          You’re all set. Return to your dashboard to continue.
         </p>
+        <Link
+          href="/sell/dashboard"
+          className="inline-block rounded-full px-6 py-2.5 text-sm font-medium text-white"
+          style={{ backgroundColor: 'var(--primary)' }}
+        >
+          Go to Dashboard
+        </Link>
       </div>
     </div>
   );

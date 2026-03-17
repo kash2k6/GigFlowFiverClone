@@ -41,9 +41,9 @@ export default async function OrdersPage() {
   };
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--gray-100)' }}>
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: 'var(--gray-100)' }}>
       <NavAccount />
-      <div className="mx-auto max-w-4xl px-6 py-8">
+      <div className="flex-1 mx-auto w-full max-w-4xl px-6 py-8">
         <div className="mb-6 flex items-center justify-between">
           <h1 className="text-2xl font-bold" style={{ color: 'var(--black)' }}>
             My Orders
