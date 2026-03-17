@@ -43,25 +43,37 @@ export function ChatPanel({
   const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
   const showWhop = Boolean(whopChannelId && useWhop);
 
+  useEffect(() => {
+    console.log('[Whop] ChatPanel: state', { whopChannelId: whopChannelId ?? null, showWhop, useWhop, whopError: whopError ?? null });
+  }, [whopChannelId, showWhop, useWhop, whopError]);
+
   const supabase = createClient();
 
   // Ensure Whop DM channel exists for this conversation (creates when both users have Whop linked)
   useEffect(() => {
-    if (whopChannelId) return;
+    if (whopChannelId) {
+      console.log('[Whop] ChatPanel: already have channelId, skip fetch', { conversationId, whopChannelId });
+      return;
+    }
+    console.log('[Whop] ChatPanel: step 1 — fetching whop-channel', { conversationId });
     setWhopError(null);
     let cancelled = false;
     fetch(`/api/conversations/${conversationId}/whop-channel`, { credentials: 'include' })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (cancelled) return;
+        console.log('[Whop] ChatPanel: step 2 — whop-channel response', { status: r.status, ok: r.ok, hasChannelId: Boolean(data?.channelId), error: data?.error, code: data?.code });
         if (r.ok && data?.channelId) {
           setWhopChannelIdResolved(data.channelId);
           setWhopError(null);
+          console.log('[Whop] ChatPanel: step 3 — channel resolved', { channelId: data.channelId });
         } else {
           setWhopError(typeof data?.error === 'string' ? data.error : 'Live chat is not available for this conversation.');
+          console.log('[Whop] ChatPanel: step 3 — channel failed', { error: data?.error });
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        console.log('[Whop] ChatPanel: step 2 — whop-channel fetch error', err);
         if (!cancelled) setWhopError('Could not load live chat.');
       });
     return () => { cancelled = true; };
@@ -158,6 +170,12 @@ export function ChatPanel({
       ) : null}
       {!showWhop && (
         <>
+      {/* When useWhop was set false by WhopChatEmbed onAuthRequired (token failed), show brief fallback note */}
+      {whopChannelId && useWhop === false && !whopError && (
+        <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
+          Live chat wasn’t available; using in-app messages below.
+        </div>
+      )}
       {whopError && (
         <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
           {whopError} <Link href="/account/settings" className="underline">Account Settings</Link>

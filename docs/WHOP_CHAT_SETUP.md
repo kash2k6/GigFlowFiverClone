@@ -22,7 +22,7 @@ import { loadWhopElements } from "@whop/embedded-components-vanilla-js";
 
 Per [Whop Chat Authentication](https://docs.whop.com/developer/guides/chat/authentication) and [Create access token](https://docs.whop.com/api-reference/access-tokens/create-access-token): the token endpoint can return **either** an OAuth access token **or** a token from Create Access Token (API key + `company_id` or `user_id`). Both work with embedded components — **OAuth is not required** when we can issue a token via the API.
 
-We use `/api/chat/token` in this order:
+The embed calls **`GET /api/token`** (implemented by `src/app/api/chat/token/route.ts`; the route at `src/app/api/token/route.ts` is an alias so the quickstart’s `fetch("/api/token")` works). Token logic runs in this order:
 
 1. **Create Access Token with `user_id`** — if profile has `whop_user_id`, call the API with API key + `user_id` and chat scopes; **no OAuth needed** (preferred for embed).
 2. **Create Access Token with `company_id`** — for sellers with `whop_company_id`; **no OAuth needed**.
@@ -67,7 +67,7 @@ you can render Whop chat as in the quickstart:
 const elements = loadWhopElements();
 
 async function getToken() {
-  const response = await fetch("/api/token");  // or /api/chat/token
+  const response = await fetch("/api/token");  // alias of /api/chat/token
   const data = await response.json();
   return data.token;
 }
@@ -92,7 +92,7 @@ For Whop chat to show in a conversation, all of the following must be true:
    Login with Whop (or “Link Whop” in Account Settings) stores `whop_user_id` and `whop_refresh_token` on your profile. If you signed in with email only, link Whop once in **Account → Settings** so chat can get a token.
 
 2. **Token endpoint works**  
-   `/api/chat/token` uses your `whop_refresh_token` (with OAuth client ID/secret) to return an access token. Ensure `.env.local` has `WHOP_OAUTH_CLIENT_ID` and `WHOP_OAUTH_CLIENT_SECRET` and the app has been restarted. If the token call returns 401/403, the UI falls back to Supabase messages.
+   The embed calls `GET /api/token` (implemented by `/api/chat/token`), which uses your `whop_refresh_token` (with OAuth client ID/secret) or Create Access Token. Ensure `.env.local` has `WHOP_OAUTH_CLIENT_ID` and `WHOP_OAUTH_CLIENT_SECRET` (for OAuth path) and the app has been restarted. If the token call returns 401/403, the UI falls back to Supabase messages.
 
 3. **A Whop channel exists for the conversation**  
    The app calls `GET /api/conversations/[id]/whop-channel` to get or create a Whop DM channel. That requires:
@@ -103,7 +103,27 @@ For Whop chat to show in a conversation, all of the following must be true:
 4. **Env and dashboard**  
    `WHOP_API_KEY` must be set for channel creation and for Create Access Token fallbacks. In Whop Dashboard → Developer → your app → OAuth, the same redirect URI and scopes (including chat/DM) must be enabled.
 
-If chat still doesn’t load, open the browser Network tab and check: (1) `/api/chat/token` — 200 with `{ "token": "..." }`; (2) `/api/conversations/.../whop-channel` — 200 with `{ "channelId": "..." }`. Any 401/403/502 there explains the fallback to Supabase messages.
+If chat still doesn’t load, open the browser Network tab and check: (1) **`/api/token`** (or `/api/chat/token`) — 200 with `{ "token": "..." }`; (2) **`/api/conversations/.../whop-channel`** — 200 with `{ "channelId": "..." }`. Any 401/403/502 there explains the fallback to Supabase messages.
+
+## Environment checklist
+
+| Variable | Purpose |
+|--------|---------|
+| `WHOP_API_KEY` | Token (Create Access Token) and channel create; Company key. |
+| `WHOP_APP_API_KEY` | Optional; used for channel create when set (if Company key lacks `dms:channel:manage`). |
+| `WHOP_OAUTH_CLIENT_ID` | OAuth path for token (refresh). |
+| `WHOP_OAUTH_CLIENT_SECRET` | OAuth path for token (refresh). |
+| `NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI` | Must match Whop Dashboard (e.g. `https://your-app.com/api/auth/callback/whop`). |
+| `NEXT_PUBLIC_WHOP_ENVIRONMENT` | Optional; `production` (default) or `sandbox` for `loadWhopElements`. |
+
+## Rebuild checklist (when changing chat)
+
+When touching Whop chat, ensure:
+
+- **Token:** `GET /api/chat/token` returns `{ token: string }` on success; alias at `/api/token` is used by the embed.
+- **Channel:** `GET /api/conversations/[id]/whop-channel` returns `{ channelId, name }`; both users identifiable (linked Whop or buyer email); API key has `dms:channel:manage` or use `WHOP_APP_API_KEY`.
+- **Frontend:** `WhopChatEmbed` calls `onAuthRequired?.()` on token failure so `ChatPanel` sets `useWhop(false)` and shows Supabase messages.
+- **OAuth:** Authorize and link routes request chat/DM scopes; Dashboard redirect URI and scopes match.
 
 ## Summary
 
