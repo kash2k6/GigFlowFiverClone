@@ -19,6 +19,13 @@ export default async function MessagesPage({
   }
   const { sellerId, buyerId, gigId, gigTitle } = params;
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('whop_user_id')
+    .eq('user_id', user.id)
+    .single();
+  const currentUserHasWhop = Boolean(profile?.whop_user_id);
+
   const { data: convRows } = await supabase
     .from('conversations')
     .select(`
@@ -100,6 +107,7 @@ export default async function MessagesPage({
           gigId={gigId || null}
           gigTitle={gigTitle ? decodeURIComponent(gigTitle) : null}
           whopChannelIdByConvId={conversations.reduce<Record<string, string>>((acc, c) => { if (c.whop_channel_id) acc[c.id] = c.whop_channel_id; return acc; }, {})}
+          currentUserHasWhop={currentUserHasWhop}
         />
       </div>
     </div>

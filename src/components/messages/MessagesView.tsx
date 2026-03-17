@@ -28,6 +28,8 @@ interface MessagesViewProps {
   gigTitle?: string | null;
   /** Map of conversation id -> Whop DM channel id (for live chat) */
   whopChannelIdByConvId?: Record<string, string>;
+  /** When false, skip Whop chat and use Supabase Realtime only (e.g. user has not linked Whop) */
+  currentUserHasWhop?: boolean;
 }
 
 function formatTime(iso: string) {
@@ -48,6 +50,7 @@ export function MessagesView({
   gigId,
   gigTitle,
   whopChannelIdByConvId = {},
+  currentUserHasWhop = true,
 }: MessagesViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -251,6 +254,7 @@ export function MessagesView({
                   gigTitle={selected.gig?.title || gigTitle || undefined}
                   gigId={selected.gig_id || undefined}
                   whopChannelId={selected.whop_channel_id ?? whopChannelIdByConvId[selected.id] ?? undefined}
+                  currentUserHasWhop={currentUserHasWhop}
                 />
               </div>
             </>

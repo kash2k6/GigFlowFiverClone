@@ -22,6 +22,8 @@ interface ChatPanelProps {
   gigId?: string | null;
   /** Whop DM channel id for live chat (from Whop API); when set we can embed Whop chat */
   whopChannelId?: string | null;
+  /** When false, skip Whop entirely and use Supabase Realtime only (e.g. user has not linked Whop) */
+  currentUserHasWhop?: boolean;
 }
 
 export function ChatPanel({
@@ -31,6 +33,7 @@ export function ChatPanel({
   gigTitle,
   gigId,
   whopChannelId: whopChannelIdProp,
+  currentUserHasWhop = true,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -41,7 +44,7 @@ export function ChatPanel({
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
-  const showWhop = Boolean(whopChannelId && useWhop);
+  const showWhop = Boolean(currentUserHasWhop && whopChannelId && useWhop);
 
   useEffect(() => {
     console.log('[Whop] ChatPanel: state', { whopChannelId: whopChannelId ?? null, showWhop, useWhop, whopError: whopError ?? null });
@@ -49,35 +52,33 @@ export function ChatPanel({
 
   const supabase = createClient();
 
-  // Ensure Whop DM channel exists for this conversation (creates when both users have Whop linked)
+  // Ensure Whop DM channel exists only when current user has linked Whop; otherwise use Supabase Realtime only
   useEffect(() => {
-    if (whopChannelId) {
-      console.log('[Whop] ChatPanel: already have channelId, skip fetch', { conversationId, whopChannelId });
+    if (!currentUserHasWhop) {
+      setWhopError(null);
       return;
     }
-    console.log('[Whop] ChatPanel: step 1 — fetching whop-channel', { conversationId });
+    if (whopChannelId) {
+      return;
+    }
     setWhopError(null);
     let cancelled = false;
     fetch(`/api/conversations/${conversationId}/whop-channel`, { credentials: 'include' })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (cancelled) return;
-        console.log('[Whop] ChatPanel: step 2 — whop-channel response', { status: r.status, ok: r.ok, hasChannelId: Boolean(data?.channelId), error: data?.error, code: data?.code });
         if (r.ok && data?.channelId) {
           setWhopChannelIdResolved(data.channelId);
           setWhopError(null);
-          console.log('[Whop] ChatPanel: step 3 — channel resolved', { channelId: data.channelId });
         } else {
           setWhopError(typeof data?.error === 'string' ? data.error : 'Live chat is not available for this conversation.');
-          console.log('[Whop] ChatPanel: step 3 — channel failed', { error: data?.error });
         }
       })
-      .catch((err) => {
-        console.log('[Whop] ChatPanel: step 2 — whop-channel fetch error', err);
+      .catch(() => {
         if (!cancelled) setWhopError('Could not load live chat.');
       });
     return () => { cancelled = true; };
-  }, [conversationId, whopChannelId]);
+  }, [conversationId, whopChannelId, currentUserHasWhop]);
 
   useEffect(() => {
     const load = async () => {
@@ -170,8 +171,13 @@ export function ChatPanel({
       ) : null}
       {!showWhop && (
         <>
-      {/* When useWhop was set false by WhopChatEmbed onAuthRequired (token failed), show brief fallback note */}
-      {whopChannelId && useWhop === false && !whopError && (
+      {/* Supabase Realtime fallback when Whop not used (user not linked, or token failed, or channel unavailable) */}
+      {!currentUserHasWhop && (
+        <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
+          Using in-app messages. <Link href="/account/settings" className="underline">Link Whop in Account Settings</Link> for live chat.
+        </div>
+      )}
+      {whopChannelId && useWhop === false && !whopError && currentUserHasWhop && (
         <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
           Live chat wasn’t available; using in-app messages below.
         </div>
