@@ -22,8 +22,10 @@ interface ChatPanelProps {
   gigId?: string | null;
   /** Whop DM channel id for live chat (from Whop API); when set we can embed Whop chat */
   whopChannelId?: string | null;
-  /** When false, skip Whop entirely and use Supabase Realtime only (e.g. user has not linked Whop) */
+  /** When false, skip Whop and use Supabase Realtime (current user has not linked Whop) */
   currentUserHasWhop?: boolean;
+  /** When false, skip Whop and use Supabase Realtime (other user has not linked Whop). Use Whop only when both have linked. */
+  otherUserHasWhop?: boolean;
 }
 
 export function ChatPanel({
@@ -34,6 +36,7 @@ export function ChatPanel({
   gigId,
   whopChannelId: whopChannelIdProp,
   currentUserHasWhop = true,
+  otherUserHasWhop = true,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -43,12 +46,9 @@ export function ChatPanel({
   const [useWhop, setUseWhop] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const bothUsersHaveWhop = currentUserHasWhop && otherUserHasWhop;
   const whopChannelId = whopChannelIdProp ?? whopChannelIdResolved;
-  const showWhop = Boolean(currentUserHasWhop && whopChannelId && useWhop);
-
-  useEffect(() => {
-    console.log('[Whop] ChatPanel: state', { whopChannelId: whopChannelId ?? null, showWhop, useWhop, whopError: whopError ?? null });
-  }, [whopChannelId, showWhop, useWhop, whopError]);
+  const showWhop = Boolean(bothUsersHaveWhop && whopChannelId && useWhop);
 
   const supabase = createClient();
 
@@ -171,13 +171,13 @@ export function ChatPanel({
       ) : null}
       {!showWhop && (
         <>
-      {/* Supabase Realtime fallback when Whop not used (user not linked, or token failed, or channel unavailable) */}
-      {!currentUserHasWhop && (
+      {/* Supabase Realtime when either user has not linked Whop, or Whop failed */}
+      {!bothUsersHaveWhop && (
         <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
-          Using in-app messages. <Link href="/account/settings" className="underline">Link Whop in Account Settings</Link> for live chat.
+          Using in-app messages. Live chat requires both you and the other person to <Link href="/account/settings" className="underline">link Whop in Account Settings</Link>.
         </div>
       )}
-      {whopChannelId && useWhop === false && !whopError && currentUserHasWhop && (
+      {whopChannelId && useWhop === false && !whopError && bothUsersHaveWhop && (
         <div className="mx-4 mt-2 px-3 py-2 rounded-lg text-xs flex-shrink-0" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.muted }}>
           Live chat wasn’t available; using in-app messages below.
         </div>

@@ -40,7 +40,7 @@ export default async function MessagesPage({
     .or(`buyer_user_id.eq.${user.id},seller_user_id.eq.${user.id}`)
     .order('updated_at', { ascending: false });
 
-  const profiles = new Map<string, { display_name?: string; username?: string; avatar_url?: string }>();
+  const profiles = new Map<string, { display_name?: string; username?: string; avatar_url?: string; whop_user_id?: string | null }>();
   const convs = (convRows || []).map((c) => {
     const otherId = c.buyer_user_id === user.id ? c.seller_user_id : c.buyer_user_id;
     const gigData = (c as unknown as { gigs?: { title: string } | null }).gigs;
@@ -56,7 +56,7 @@ export default async function MessagesPage({
   if (otherIds.length > 0) {
     const { data: profs } = await supabase
       .from('profiles')
-      .select('user_id, display_name, username, avatar_url')
+      .select('user_id, display_name, username, avatar_url, whop_user_id')
       .in('user_id', otherIds);
     (profs || []).forEach((p) => profiles.set(p.user_id, p));
   }
@@ -92,6 +92,7 @@ export default async function MessagesPage({
       updated_at: c.updated_at,
       lastMessage: last?.body || null,
       whop_channel_id: (c as { whop_channel_id?: string | null }).whop_channel_id ?? null,
+      otherUserHasWhop: Boolean(p?.whop_user_id),
     };
   });
 

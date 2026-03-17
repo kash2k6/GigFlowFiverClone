@@ -17,6 +17,8 @@ interface Conversation {
   updated_at: string;
   lastMessage?: string | null;
   whop_channel_id?: string | null;
+  /** Other participant has linked Whop; only use Whop chat when both have linked */
+  otherUserHasWhop?: boolean;
 }
 
 interface MessagesViewProps {
@@ -255,6 +257,7 @@ export function MessagesView({
                   gigId={selected.gig_id || undefined}
                   whopChannelId={selected.whop_channel_id ?? whopChannelIdByConvId[selected.id] ?? undefined}
                   currentUserHasWhop={currentUserHasWhop}
+                  otherUserHasWhop={selected.otherUserHasWhop ?? true}
                 />
               </div>
             </>
