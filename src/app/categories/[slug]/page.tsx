@@ -69,7 +69,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   return (
     <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavbarClient />
-      <div className="flex-1 mx-auto w-full max-w-5xl px-6 py-8">
+      <div className="flex-1 mx-auto w-full max-w-5xl px-6 pt-[72px] sm:pt-20 pb-8">
         <h1 className="mb-2 text-2xl font-bold" style={{ color: C.ink }}>
           {category.name}
         </h1>

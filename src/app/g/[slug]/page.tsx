@@ -184,6 +184,7 @@ export default async function GigDetailPage({ params }: { params: Promise<{ slug
   return (
     <>
       <NavAccount />
+      <div className="pt-[72px] sm:pt-20">
       <GigDetailClient
         gigId={gigData.id}
         sellerUserId={gigData.seller_user_id}
@@ -214,6 +215,7 @@ export default async function GigDetailPage({ params }: { params: Promise<{ slug
         editHref={isNotLive && isOwner ? `/sell/gigs/${gigData.id}/edit` : undefined}
         faq={(gigData.faq || []) as Array<{ question?: string; answer?: string }>}
       />
+      </div>
       <Footer />
     </>
   );

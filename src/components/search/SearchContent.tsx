@@ -41,27 +41,60 @@ interface SearchContentProps {
   categorySlug: string | null;
   sort: string | undefined;
   q: string | undefined;
+  budget?: string | null;
+  delivery?: string | null;
+  minRating?: string | null;
 }
 
-export function SearchContent({ gigs, categories, categorySlug, sort, q }: SearchContentProps) {
+const BUDGET_OPTIONS = [
+  { value: '', label: 'Any budget' },
+  { value: 'under50', label: 'Under $50' },
+  { value: '50-100', label: '$50–$100' },
+  { value: '100-500', label: '$100–$500' },
+  { value: '500plus', label: '$500+' },
+] as const;
+
+const DELIVERY_OPTIONS = [
+  { value: 'express', label: 'Express (24h)' },
+  { value: '3', label: 'Up to 3 days' },
+  { value: '7', label: 'Up to 7 days' },
+  { value: 'any', label: 'Any' },
+] as const;
+
+const RATING_OPTIONS = [5, 4.5, 4, 3] as const;
+
+export function SearchContent({ gigs, categories, categorySlug, sort, q, budget, delivery, minRating }: SearchContentProps) {
   const [filterOpen, setFilterOpen] = useState(false);
 
   const router = useRouter();
   const baseUrl = '/search';
-  const params = new URLSearchParams();
-  if (q) params.set('q', q);
-  if (categorySlug && categorySlug !== 'All') params.set('category', categorySlug);
-  const queryString = params.toString();
+  const buildParams = () => {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    if (categorySlug && categorySlug !== 'All') p.set('category', categorySlug);
+    if (sort) p.set('sort', sort);
+    if (budget) p.set('budget', budget);
+    if (delivery && delivery !== 'any') p.set('delivery', delivery);
+    if (minRating) p.set('min_rating', minRating);
+    return p;
+  };
 
   const handleSortChange = (value: string) => {
-    const p = new URLSearchParams(queryString);
+    const p = buildParams();
     if (value) p.set('sort', value);
     else p.delete('sort');
-    router.push(`${baseUrl}${p.toString() ? `?${p.toString()}` : ''}`);
+    router.push(`${baseUrl}?${p.toString()}`);
+  };
+
+  const handleFilter = (key: 'budget' | 'delivery' | 'min_rating', value: string) => {
+    const p = buildParams();
+    if (value && value !== 'any') p.set(key, value);
+    else p.delete(key);
+    router.push(`${baseUrl}?${p.toString()}`);
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="max-w-7xl mx-auto px-6 pt-4 pb-10">
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight" style={{ color: C.ink }}>
           {categorySlug && categorySlug.toLowerCase() !== 'all'
@@ -76,7 +109,7 @@ export function SearchContent({ gigs, categories, categorySlug, sort, q }: Searc
       <div className="flex items-center gap-3 mb-8 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <Link
-            href={q ? `/search?q=${encodeURIComponent(q)}` : '/search'}
+            href={(() => { const p = buildParams(); p.delete('category'); return `${baseUrl}?${p.toString()}`; })()}
             className="px-4 py-2 rounded-xl text-sm font-medium border transition-all whitespace-nowrap"
             style={{
               backgroundColor: !categorySlug || categorySlug.toLowerCase() === 'all' ? C.ink : C.white,
@@ -89,11 +122,7 @@ export function SearchContent({ gigs, categories, categorySlug, sort, q }: Searc
           {categories.map((cat) => (
             <Link
               key={cat.slug}
-              href={
-                q
-                  ? `/search?q=${encodeURIComponent(q)}&category=${cat.slug}`
-                  : `/search?category=${cat.slug}`
-              }
+              href={(() => { const p = buildParams(); p.set('category', cat.slug); return `${baseUrl}?${p.toString()}`; })()}
               className="px-4 py-2 rounded-xl text-sm font-medium border transition-all whitespace-nowrap"
               style={{
                 backgroundColor: categorySlug?.toLowerCase() === cat.slug ? C.ink : C.white,
@@ -146,10 +175,16 @@ export function SearchContent({ gigs, categories, categorySlug, sort, q }: Searc
               Budget
             </p>
             <div className="flex flex-col gap-2">
-              {['Under $50', '$50–$100', '$100–$500', '$500+'].map((b) => (
-                <label key={b} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
-                  <input type="checkbox" className="accent-orange-500" />
-                  {b}
+              {BUDGET_OPTIONS.map((opt) => (
+                <label key={opt.value || 'any'} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
+                  <input
+                    type="radio"
+                    name="budget"
+                    className="accent-orange-500"
+                    checked={(budget || '') === opt.value}
+                    onChange={() => handleFilter('budget', opt.value)}
+                  />
+                  {opt.label}
                 </label>
               ))}
             </div>
@@ -159,38 +194,48 @@ export function SearchContent({ gigs, categories, categorySlug, sort, q }: Searc
               Delivery Time
             </p>
             <div className="flex flex-col gap-2">
-              {['Express (24h)', 'Up to 3 days', 'Up to 7 days', 'Any'].map((d) => (
-                <label key={d} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
-                  <input type="radio" name="delivery" className="accent-orange-500" />
-                  {d}
+              {DELIVERY_OPTIONS.map((opt) => (
+                <label key={opt.value} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
+                  <input
+                    type="radio"
+                    name="delivery"
+                    className="accent-orange-500"
+                    checked={delivery === opt.value || (!delivery && opt.value === 'any')}
+                    onChange={() => handleFilter('delivery', opt.value)}
+                  />
+                  {opt.label}
                 </label>
               ))}
             </div>
           </div>
+          <div />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: C.muted }}>
-              Seller Level
+              Min. Rating
             </p>
             <div className="flex flex-col gap-2">
-              {['Any', 'Top Rated', 'Pro', 'New Seller'].map((l) => (
-                <label key={l} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
-                  <input type="checkbox" className="accent-orange-500" />
-                  {l}
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: C.muted }}>
-              Rating
-            </p>
-            <div className="flex flex-col gap-2">
-              {[5, 4.5, 4, 3].map((r) => (
+              {RATING_OPTIONS.map((r) => (
                 <label key={r} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
-                  <input type="radio" name="rating" className="accent-orange-500" />
+                  <input
+                    type="radio"
+                    name="rating"
+                    className="accent-orange-500"
+                    checked={minRating === String(r)}
+                    onChange={() => handleFilter('min_rating', minRating === String(r) ? '' : String(r))}
+                  />
                   <Star size={12} fill={C.brand} color={C.brand} /> {r}+
                 </label>
               ))}
+              <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: C.ink }}>
+                <input
+                  type="radio"
+                  name="rating"
+                  className="accent-orange-500"
+                  checked={!minRating}
+                  onChange={() => handleFilter('min_rating', '')}
+                />
+                Any
+              </label>
             </div>
           </div>
         </div>

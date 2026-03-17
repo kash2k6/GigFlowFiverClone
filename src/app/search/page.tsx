@@ -8,18 +8,26 @@ import { getSellerLevel } from '@/lib/seller-level';
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; sort?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    category?: string;
+    sort?: string;
+    budget?: string;
+    delivery?: string;
+    min_rating?: string;
+  }>;
 }) {
-  const { q, category: categorySlug, sort } = await searchParams;
+  const { q, category: categorySlug, sort, budget, delivery, min_rating } = await searchParams;
   const supabase = await createClient();
 
   let query = supabase
     .from('gigs')
-    .select('id, slug, title, seller_user_id, category_id, gallery, gig_packages(price_cents, delivery_days, tier)')
+    .select('id, slug, title, seller_user_id, category_id, gallery, created_at, gig_packages(price_cents, delivery_days, tier)')
     .eq('status', 'published');
 
-  if (q) {
-    query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+  if (q?.trim()) {
+    const term = q.trim().replace(/%/g, '\\%');
+    query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
   }
 
   if (categorySlug && categorySlug !== 'All') {
@@ -27,15 +35,8 @@ export default async function SearchPage({
     if (cat) query = query.eq('category_id', cat.id);
   }
 
-  if (sort === 'price_asc') {
-    query = query.order('created_at', { ascending: true });
-  } else if (sort === 'price_desc') {
-    query = query.order('created_at', { ascending: false });
-  } else {
-    query = query.order('created_at', { ascending: false });
-  }
-
-  const { data: gigs } = await query.limit(24);
+  query = query.order('created_at', { ascending: false });
+  const { data: gigs } = await query.limit(100);
   const { data: dbCategories } = await supabase
     .from('categories')
     .select('slug, name')
@@ -70,7 +71,7 @@ export default async function SearchPage({
     completedCountBySeller.set(o.seller_user_id, (completedCountBySeller.get(o.seller_user_id) || 0) + 1);
   }
 
-  const gigsWithMeta = (gigs || []).map((g) => {
+  let gigsWithMeta = (gigs || []).map((g) => {
     const profile = profilesMap.get(g.seller_user_id);
     const packages = g.gig_packages as { price_cents: number; delivery_days?: number }[] | null;
     const gallery = (g.gallery || []) as Array<{ url?: string; type?: string }>;
@@ -100,17 +101,55 @@ export default async function SearchPage({
     };
   });
 
+  // Apply filters (budget, delivery, min rating)
+  if (budget) {
+    const [maxPrice] =
+      budget === 'under50' ? [50] :
+      budget === '50-100' ? [100] :
+      budget === '100-500' ? [500] :
+      budget === '500plus' ? [Infinity] : [Infinity];
+    const minForRange = budget === 'under50' ? 0 : budget === '50-100' ? 50 : budget === '100-500' ? 100 : 500;
+    gigsWithMeta = gigsWithMeta.filter((g) => g.minPrice >= minForRange && g.minPrice < maxPrice);
+  }
+  if (delivery && delivery !== 'any') {
+    const maxDays = delivery === 'express' ? 1 : delivery === '3' ? 3 : delivery === '7' ? 7 : 999;
+    gigsWithMeta = gigsWithMeta.filter((g) => g.deliveryDays <= maxDays);
+  }
+  if (min_rating) {
+    const minR = parseFloat(min_rating);
+    if (!Number.isNaN(minR)) {
+      gigsWithMeta = gigsWithMeta.filter((g) => (g.avgRating ?? 0) >= minR);
+    }
+  }
+
+  // Apply sort (price and top_rated need in-memory sort; newest is already DB order)
+  if (sort === 'price_asc') {
+    gigsWithMeta = [...gigsWithMeta].sort((a, b) => a.minPrice - b.minPrice);
+  } else if (sort === 'price_desc') {
+    gigsWithMeta = [...gigsWithMeta].sort((a, b) => b.minPrice - a.minPrice);
+  } else if (sort === 'top_rated') {
+    gigsWithMeta = [...gigsWithMeta].sort((a, b) => {
+      const scoreA = (a.avgRating ?? 0) * Math.log1p(a.reviewCount);
+      const scoreB = (b.avgRating ?? 0) * Math.log1p(b.reviewCount);
+      return scoreB - scoreA;
+    });
+  }
+  gigsWithMeta = gigsWithMeta.slice(0, 24);
+
   return (
     <div className="flex min-h-screen flex-col" style={{ backgroundColor: C.surface }}>
       <NavbarClient />
-      <div className="flex-1">
+      <div className="flex-1 pt-[72px] sm:pt-20">
         <SearchContent
-        gigs={gigsWithMeta}
-        categories={categories}
-        categorySlug={categorySlug || null}
-        sort={sort}
-        q={q}
-      />
+          gigs={gigsWithMeta}
+          categories={categories}
+          categorySlug={categorySlug || null}
+          sort={sort}
+          q={q}
+          budget={budget || null}
+          delivery={delivery || null}
+          minRating={min_rating || null}
+        />
       </div>
       <Footer />
     </div>

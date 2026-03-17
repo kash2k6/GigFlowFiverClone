@@ -105,7 +105,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
     <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
       <NavbarClient />
 
-      <div className="mx-auto max-w-5xl px-6 py-8">
+      <div className="mx-auto max-w-5xl px-6 pt-[72px] sm:pt-20 pb-8">
         <div className="grid gap-8 lg:grid-cols-3">
           {/* Main content - left */}
           <div className="lg:col-span-2 space-y-8">

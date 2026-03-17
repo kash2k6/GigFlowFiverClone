@@ -119,28 +119,28 @@ export function Navbar({
     return (
       <>
         <nav
-          className="fixed top-0 left-0 right-0 z-50 px-4 py-4 sm:px-6"
+          className="fixed top-0 left-0 right-0 z-50 px-4 py-3 sm:px-6 sm:py-4"
           style={{
             backgroundColor: "rgba(255,255,255,0.92)",
             backdropFilter: "blur(24px)",
             borderBottom: `1px solid ${C.border}`,
           }}
         >
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <Link href="/">
+          <div className="max-w-7xl mx-auto flex items-center justify-between min-h-[52px]">
+            <Link href="/" className="flex items-center">
               <Logo />
             </Link>
-            <div className="hidden md:flex items-center gap-8">
+            <div className="hidden md:flex items-center gap-2">
               <Link
                 href="/search"
-                className="text-sm font-medium hover:opacity-70 transition"
+                className="min-h-[44px] flex items-center px-4 py-2 rounded-lg text-sm font-medium hover:bg-black/[0.05] transition"
                 style={{ color: C.muted }}
               >
                 Browse
               </Link>
               <Link
                 href="/login?signup=1&next=/sell/onboarding"
-                className="text-sm font-medium hover:opacity-70 transition"
+                className="min-h-[44px] flex items-center px-4 py-2 rounded-lg text-sm font-medium hover:bg-black/[0.05] transition"
                 style={{ color: C.muted }}
               >
                 Become a Seller
