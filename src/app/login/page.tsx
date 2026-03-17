@@ -183,8 +183,8 @@ function LoginForm() {
                 I agree to the Terms of Service and Privacy Policy
               </label>
             )}
-            <GFButton type="submit" variant="brand" size="lg" className="w-full mt-2" icon={<ArrowRight size={16} />} disabled={loading}>
-              {isSignUp ? 'Create Account' : 'Sign In'}
+            <GFButton type="submit" variant="brand" size="lg" className="w-full mt-2" icon={loading ? undefined : <ArrowRight size={16} />} disabled={loading} loading={loading}>
+              {loading ? (isSignUp ? 'Creating account…' : 'Signing in…') : isSignUp ? 'Create Account' : 'Sign In'}
             </GFButton>
           </form>
 

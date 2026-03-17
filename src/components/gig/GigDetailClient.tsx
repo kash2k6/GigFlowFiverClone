@@ -119,8 +119,8 @@ export function GigDetailClient(props: GigDetailClientProps) {
   const firstImageUrl = gallery.find((g) => g.type === 'image')?.url;
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: C.white }}>
-      <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="min-h-screen overflow-x-hidden" style={{ backgroundColor: C.white }}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full min-w-0">
         {isNotLive && isOwner && (
           <div
             className="mb-6 rounded-xl px-4 py-3 text-center text-sm font-medium"
@@ -161,9 +161,9 @@ export function GigDetailClient(props: GigDetailClientProps) {
           <span style={{ color: C.ink }} className="truncate max-w-[200px]">{title}</span>
         </nav>
 
-        <div className="grid lg:grid-cols-[1fr_380px] gap-12">
+        <div className="grid lg:grid-cols-[1fr_380px] gap-12 min-w-0">
           {/* Main Content */}
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold leading-snug mb-6" style={{ color: C.ink }}>
               {title}
             </h1>
@@ -232,15 +232,16 @@ export function GigDetailClient(props: GigDetailClientProps) {
 
             {/* Gallery */}
             <div
-              className="rounded-2xl overflow-hidden mb-3 aspect-[16/9] relative border"
+              className="rounded-2xl overflow-hidden mb-3 aspect-[16/9] relative border w-full min-w-0 max-w-full"
               style={{ borderColor: C.border, backgroundColor: C.surfaceAlt }}
             >
               {currentMedia?.type === 'video' ? (
                 <video
                   src={currentMedia.url}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full max-w-full max-h-full object-cover"
                   controls
                   poster={firstImageUrl}
+                  playsInline
                 />
               ) : currentMedia?.url ? (
                 <img src={currentMedia.url} alt="" className="w-full h-full object-cover" />
@@ -279,7 +280,7 @@ export function GigDetailClient(props: GigDetailClientProps) {
 
             {/* Thumbnails */}
             {galleryUrls.length > 1 && (
-              <div className="flex gap-2 mb-8 overflow-x-auto pb-1">
+              <div className="flex gap-2 mb-8 overflow-x-auto overflow-y-hidden pb-1 min-w-0 [scrollbar-width:thin]">
                 {galleryUrls.map((url, i) => (
                   <button
                     key={i}
@@ -452,7 +453,7 @@ export function GigDetailClient(props: GigDetailClientProps) {
           </div>
 
           {/* Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 min-w-0">
             <GigDetailSidebar
               gigId={gigId}
               sellerUserId={sellerUserId}

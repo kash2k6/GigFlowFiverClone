@@ -26,5 +26,5 @@ export async function GET() {
     process.env.WHOP_API_KEY
   );
 
-  return NextResponse.json({ verified, status });
+  return NextResponse.json({ verified, status, companyId: seller.whop_company_id });
 }

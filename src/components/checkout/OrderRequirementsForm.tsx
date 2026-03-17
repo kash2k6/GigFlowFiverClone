@@ -100,9 +100,10 @@ export function OrderRequirementsForm({
         variant="brand"
         size="lg"
         disabled={!canSubmit || loading}
+        loading={loading}
         className="w-full"
       >
-        {loading ? 'Submitting...' : 'Submit requirements'}
+        {loading ? 'Submitting…' : 'Submit requirements'}
       </GFButton>
     </form>
   );

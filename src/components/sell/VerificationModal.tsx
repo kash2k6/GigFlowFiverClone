@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useCallback, useState } from 'react';
+import { useEffect, useCallback, useState, useRef } from 'react';
 import { X } from 'lucide-react';
 import { getFriendlyKycStatus } from '@/lib/kyc-status';
+import { WhopVerificationEmbed } from './WhopVerificationEmbed';
 
 interface VerificationModalProps {
   isOpen: boolean;
@@ -16,7 +17,9 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
   const [verified, setVerified] = useState<boolean | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [startingVerification, setStartingVerification] = useState(false);
+  const [companyId, setCompanyId] = useState<string | null>(null);
   const [kycUrl, setKycUrl] = useState<string | null>(null);
+  const hasAutoStartedRef = useRef(false);
 
   const fetchStatus = useCallback(async () => {
     setLoading(true);
@@ -31,10 +34,33 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
       }
       setVerified(data.verified);
       setStatus(data.status || null);
+      if (data.companyId) setCompanyId(data.companyId);
     } catch {
       setError('Failed to load status. Please try again.');
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const fetchVerificationLink = useCallback(async () => {
+    setStartingVerification(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/sell/onboard/link');
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error === 'whop_not_configured'
+          ? 'Verification is temporarily unavailable. Please contact support.'
+          : 'Could not start verification. Please try again.');
+        setStartingVerification(false);
+        return;
+      }
+      if (data.companyId) setCompanyId(data.companyId);
+      if (data.url) setKycUrl(data.url);
+    } catch {
+      setError('Failed to start verification. Please try again.');
+    } finally {
+      setStartingVerification(false);
     }
   }, []);
 
@@ -43,10 +69,20 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
       setVerified(null);
       setStatus(null);
       setError(null);
+      setCompanyId(null);
       setKycUrl(null);
+      hasAutoStartedRef.current = false;
       fetchStatus();
     }
   }, [isOpen, fetchStatus]);
+
+  // When not verified, go straight to verification (fetch link/company then show embed or iframe)
+  useEffect(() => {
+    if (!isOpen || loading || error || verified !== false || companyId || kycUrl || startingVerification) return;
+    if (hasAutoStartedRef.current) return;
+    hasAutoStartedRef.current = true;
+    fetchVerificationLink();
+  }, [isOpen, loading, error, verified, companyId, kycUrl, startingVerification, fetchVerificationLink]);
 
   useEffect(() => {
     if (!kycUrl) return;
@@ -62,26 +98,24 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
     return () => window.removeEventListener('message', handleMessage);
   }, [kycUrl, onClose, onComplete]);
 
+  const handleEmbedComplete = useCallback(() => {
+    setCompanyId(null);
+    onClose();
+    onComplete?.();
+  }, [onClose, onComplete]);
+
   const handleStartVerification = useCallback(async () => {
-    setStartingVerification(true);
     setError(null);
-    try {
-      const res = await fetch('/api/sell/onboard/link');
-      const data = await res.json();
-      if (!res.ok || !data.url) {
-        setError(data.error === 'whop_not_configured'
-          ? 'Verification is temporarily unavailable. Please contact support.'
-          : 'Could not start verification. Please try again.');
-        setStartingVerification(false);
-        return;
-      }
-      setKycUrl(data.url);
-    } catch {
-      setError('Failed to start verification. Please try again.');
-    } finally {
-      setStartingVerification(false);
+    const statusRes = await fetch('/api/sell/kyc/status');
+    const statusData = await statusRes.json();
+    if (statusRes.ok && statusData.verified) {
+      setVerified(true);
+      setStatus(statusData.status || 'verified');
+      return;
     }
-  }, []);
+    hasAutoStartedRef.current = false;
+    fetchVerificationLink();
+  }, [fetchVerificationLink]);
 
   const handleVerifiedClose = useCallback(() => {
     onClose();
@@ -92,10 +126,33 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
     setVerified(null);
     setStatus(null);
     setError(null);
+    setCompanyId(null);
     onClose();
   }, [onClose]);
 
   if (!isOpen) return null;
+
+  if (companyId) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex flex-col bg-white"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Complete verification"
+      >
+        <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+          <WhopVerificationEmbed
+            companyId={companyId}
+            onComplete={handleEmbedComplete}
+            onClose={() => {
+              setCompanyId(null);
+              handleClose();
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (kycUrl) {
     return (
@@ -221,6 +278,14 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
                     Done
                   </button>
                 </>
+              ) : startingVerification ? (
+                <>
+                  <div
+                    className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--gray-200)]"
+                    style={{ borderTopColor: 'var(--primary)' }}
+                  />
+                  <p style={{ color: 'var(--gray-600)' }}>Opening verification…</p>
+                </>
               ) : (
                 <>
                   <div className="text-center">
@@ -234,11 +299,10 @@ export function VerificationModal({ isOpen, onClose, onComplete }: VerificationM
                   <button
                     type="button"
                     onClick={handleStartVerification}
-                    disabled={startingVerification}
-                    className="rounded-full px-6 py-2 text-sm font-medium disabled:opacity-70"
+                    className="rounded-full px-6 py-2 text-sm font-medium"
                     style={{ backgroundColor: 'var(--primary)', color: 'white' }}
                   >
-                    {startingVerification ? 'Opening...' : 'Complete verification'}
+                    Complete verification
                   </button>
                 </>
               )}

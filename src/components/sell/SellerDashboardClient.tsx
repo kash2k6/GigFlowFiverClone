@@ -518,46 +518,52 @@ export function SellerDashboardClient({
                     opacity: isActive ? 1 : 0.7,
                   }}
                 >
-                  <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                    <div className="w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-[var(--gray-100)]">
-                      {gig.image ? (
-                        <img src={gig.image} alt={gig.title} className="w-full h-full object-cover" />
-                      ) : (
+                  <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-4">
+                    {/* Image + main content */}
+                    <div className="flex gap-3 md:gap-4 min-w-0 flex-1">
+                      <div className="w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-[var(--gray-100)]">
+                        {gig.image ? (
+                          <img src={gig.image} alt={gig.title} className="w-full h-full object-cover" />
+                        ) : (
+                          <div
+                            className="w-full h-full flex items-center justify-center text-xs"
+                            style={{ color: C.muted }}
+                          >
+                            No image
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0 flex flex-col gap-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <GFBadge variant={isActive ? 'success' : 'default'} dot>
+                            {isActive ? 'Active' : 'Paused'}
+                          </GFBadge>
+                          <span className="text-xs font-mono" style={{ color: C.muted }}>
+                            From ${gig.price}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-sm line-clamp-2 break-words" style={{ color: C.ink }}>
+                          {gig.title}
+                        </p>
                         <div
-                          className="w-full h-full flex items-center justify-center text-xs"
+                          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mt-1"
                           style={{ color: C.muted }}
                         >
-                          No image
+                          <span className="flex items-center gap-1">
+                            <Eye size={11} />
+                            {views.toLocaleString()} views
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Package size={11} />
+                            {gig.orders} orders
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <StarRating rating={gig.rating} size={11} count={gig.reviews} />
+                          </span>
+                          <span className="font-semibold" style={{ color: C.success }}>
+                            ${gig.earnings.toLocaleString()}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <GFBadge variant={isActive ? 'success' : 'default'} dot>
-                          {isActive ? 'Active' : 'Paused'}
-                        </GFBadge>
-                        <span className="text-xs font-mono" style={{ color: C.muted }}>
-                          From ${gig.price}
-                        </span>
-                      </div>
-                      <p className="font-semibold text-sm truncate" style={{ color: C.ink }}>
-                        {gig.title}
-                      </p>
-                      <div className="flex items-center gap-4 mt-1.5 text-xs" style={{ color: C.muted }}>
-                        <span className="flex items-center gap-1">
-                          <Eye size={11} />
-                          {views.toLocaleString()} views
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Package size={11} />
-                          {gig.orders} orders
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <StarRating rating={gig.rating} size={11} count={gig.reviews} />
-                        </span>
-                        <span className="font-semibold" style={{ color: C.success }}>
-                          ${gig.earnings.toLocaleString()}
-                        </span>
                       </div>
                     </div>
                     <div className="hidden md:block w-24 flex-shrink-0">
@@ -577,7 +583,7 @@ export function SellerDashboardClient({
                         />
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <div className="flex items-center justify-end gap-1.5 md:justify-start flex-shrink-0">
                       <Link
                         href={`/g/${gig.slug}`}
                         className="p-2 rounded-xl hover:bg-black/5 transition"

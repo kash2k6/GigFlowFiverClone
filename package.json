@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:gigs": "tsx scripts/seed-gigs-and-reviews.ts"
+    "seed:gigs": "tsx scripts/seed-gigs-and-reviews.ts",
+    "demo:design": "tsx scripts/demo-gigs-from-design.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.9.0",
