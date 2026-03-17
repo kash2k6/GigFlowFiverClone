@@ -135,18 +135,18 @@ export function SellerDashboardClient({
   return (
     <div className="min-h-screen" style={{ backgroundColor: C.surface }}>
       <NavAccount />
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold" style={{ color: C.ink }}>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: C.ink }}>
               Seller Dashboard
             </h1>
             <p className="text-sm mt-0.5" style={{ color: C.muted }}>
               Manage your gigs, track performance, and grow your business
             </p>
           </div>
-          <Link href="/sell/gigs/new">
-            <GFButton variant="brand" iconLeft={<Plus size={16} />}>
+          <Link href="/sell/gigs/new" className="flex-shrink-0">
+            <GFButton variant="brand" iconLeft={<Plus size={16} />} className="min-h-[44px]">
               New Gig
             </GFButton>
           </Link>
@@ -228,14 +228,14 @@ export function SellerDashboardClient({
                 ${(totalEarnings / 100).toLocaleString()}
               </div>
             </div>
-            <div className="flex items-end gap-3 h-32">
+            <div className="flex items-end gap-2 sm:gap-3 h-32">
               {earningsByMonth.map((d, i) => (
-                <div key={i} className="flex-1 flex flex-col items-center gap-2">
-                  <span className="text-xs font-mono" style={{ color: C.muted }}>
+                <div key={i} className="flex-1 min-w-0 flex flex-col items-center gap-2">
+                  <span className="text-xs font-mono truncate w-full text-center" style={{ color: C.muted }}>
                     ${(d.amount / 1000).toFixed(1)}k
                   </span>
                   <div
-                    className="w-full rounded-t-lg transition-all hover:opacity-80 cursor-default"
+                    className="w-full min-w-[20px] sm:min-w-0 rounded-t-lg transition-all hover:opacity-80 cursor-default"
                     style={{
                       height: `${(d.amount / maxEarning) * 80}px`,
                       background:
@@ -322,7 +322,7 @@ export function SellerDashboardClient({
         {/* Orders – Buying / Selling */}
         <div className="mb-8">
           <div
-            className="flex items-center gap-2 mb-6 p-1.5 rounded-2xl inline-flex border"
+            className="flex flex-wrap items-center gap-2 mb-6 p-1.5 rounded-2xl inline-flex border"
             style={{ backgroundColor: C.white, borderColor: C.border }}
           >
             {(['buying', 'selling'] as OrderTab[]).map((t) => (
@@ -330,13 +330,14 @@ export function SellerDashboardClient({
                 key={t}
                 type="button"
                 onClick={() => setOrderTab(t)}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all capitalize"
+                className="px-4 sm:px-6 py-2.5 rounded-xl text-sm font-semibold transition-all capitalize min-h-[44px]"
                 style={{
                   backgroundColor: orderTab === t ? C.ink : 'transparent',
                   color: orderTab === t ? C.white : C.muted,
                 }}
               >
-                {t === 'buying' ? 'Orders (Buying)' : 'Orders (Selling)'}
+                <span className="sm:hidden">{t === 'buying' ? 'Buying' : 'Selling'}</span>
+                <span className="hidden sm:inline">{t === 'buying' ? 'Orders (Buying)' : 'Orders (Selling)'}</span>
               </button>
             ))}
           </div>
@@ -347,7 +348,7 @@ export function SellerDashboardClient({
                 key={f}
                 type="button"
                 onClick={() => setStatusFilter(f)}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all capitalize"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border transition-all capitalize min-h-[44px] sm:min-h-0"
                 style={{
                   backgroundColor: statusFilter === f ? C.ink : C.white,
                   color: statusFilter === f ? C.white : C.muted,
@@ -517,7 +518,7 @@ export function SellerDashboardClient({
                     opacity: isActive ? 1 : 0.7,
                   }}
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                     <div className="w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-[var(--gray-100)]">
                       {gig.image ? (
                         <img src={gig.image} alt={gig.title} className="w-full h-full object-cover" />

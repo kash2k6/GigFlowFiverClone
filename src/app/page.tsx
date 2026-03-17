@@ -135,7 +135,7 @@ export default async function HomePage() {
       <NavbarClient user={user} />
 
       {/* Hero */}
-      <section className="relative pt-24 pb-20 px-6 overflow-hidden">
+      <section className="relative pt-24 pb-20 px-4 sm:px-6 overflow-hidden">
         <div className="absolute top-0 right-0 w-[600px] h-[600px] rounded-full blur-[120px] opacity-10 pointer-events-none" style={{ background: `radial-gradient(circle, ${C.brand}, transparent)` }} />
         <div className="max-w-7xl mx-auto relative">
           <div className="max-w-3xl">
@@ -153,15 +153,17 @@ export default async function HomePage() {
               Connect with world-class freelancers. Secure payments. Exceptional work, on time — every time.
             </p>
 
-            <form action="/search" method="get" className="flex items-center gap-2 p-2 rounded-2xl max-w-2xl mb-6 border" style={{ backgroundColor: C.surface, borderColor: C.border }}>
-              <Search size={20} className="ml-3 flex-shrink-0" style={{ color: C.muted }} />
-              <input
-                name="q"
-                placeholder='Try "logo design" or "React developer"'
-                className="flex-1 bg-transparent py-3 px-2 text-base focus:outline-none"
-                style={{ color: C.ink }}
-              />
-              <GFButton type="submit" size="md" icon={<ArrowRight size={16} />}>
+            <form action="/search" method="get" className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 p-2 rounded-2xl max-w-2xl mb-6 border" style={{ backgroundColor: C.surface, borderColor: C.border }}>
+              <div className="flex flex-1 items-center gap-2 min-w-0">
+                <Search size={20} className="ml-1 sm:ml-3 flex-shrink-0" style={{ color: C.muted }} />
+                <input
+                  name="q"
+                  placeholder='Try "logo design" or "React developer"'
+                  className="flex-1 min-w-0 bg-transparent py-3 px-2 text-base focus:outline-none"
+                  style={{ color: C.ink }}
+                />
+              </div>
+              <GFButton type="submit" size="md" icon={<ArrowRight size={16} />} className="min-h-[44px] w-full sm:w-auto">
                 Search
               </GFButton>
             </form>
@@ -181,7 +183,7 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="flex items-center flex-wrap gap-12 mt-20 pt-10 border-t" style={{ borderColor: C.border }}>
+          <div className="flex items-center flex-wrap gap-6 sm:gap-12 mt-20 pt-10 border-t" style={{ borderColor: C.border }}>
             {stats.map((s, i) => (
               <div key={i}>
                 <div className="text-3xl font-bold tracking-tight" style={{ color: C.ink }}>{s.value}</div>
@@ -193,7 +195,7 @@ export default async function HomePage() {
       </section>
 
       {/* Categories */}
-      <section className="py-20 px-6" style={{ backgroundColor: C.surface }}>
+      <section className="py-20 px-4 sm:px-6" style={{ backgroundColor: C.surface }}>
         <div className="max-w-7xl mx-auto">
           <div className="flex items-end justify-between mb-10">
             <div>
@@ -239,7 +241,7 @@ export default async function HomePage() {
       </section>
 
       {/* Featured Gigs */}
-      <section className="py-20 px-6">
+      <section className="py-20 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto">
           <div className="mb-10">
             <p className="text-xs font-mono uppercase tracking-widest mb-2" style={{ color: C.brand }}>Trending this week</p>
@@ -306,7 +308,7 @@ export default async function HomePage() {
       </section>
 
       {/* How It Works */}
-      <section className="py-20 px-6" style={{ backgroundColor: C.surface }}>
+      <section className="py-20 px-4 sm:px-6" style={{ backgroundColor: C.surface }}>
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-14">
             <p className="text-xs font-mono uppercase tracking-widest mb-2" style={{ color: C.brand }}>Simple process</p>
@@ -330,7 +332,7 @@ export default async function HomePage() {
       </section>
 
       {/* Trust Badges */}
-      <section className="py-16 px-6">
+      <section className="py-16 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto">
           <div className="grid md:grid-cols-3 gap-6">
             {[
@@ -353,28 +355,28 @@ export default async function HomePage() {
       </section>
 
       {/* CTA */}
-      <section className="py-16 px-6 mb-4">
-        <div className="max-w-5xl mx-auto text-center rounded-3xl px-8 py-16" style={{ backgroundColor: C.ink }}>
-          <GFBadge variant="brand">Limited time offer</GFBadge>
-          <h2 className="text-4xl font-bold tracking-tight mt-4 mb-3 text-white">Ready to get started?</h2>
-          <p className="text-lg mb-8 max-w-md mx-auto" style={{ color: 'rgba(255,255,255,0.55)' }}>
+      <section className="py-16 px-4 sm:px-6 mb-4">
+        <div
+          className="max-w-5xl mx-auto text-center rounded-3xl px-6 sm:px-8 py-12 sm:py-16 bg-[#0A0A0A]"
+          style={{ backgroundColor: C.black }}
+        >
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3 text-white">Ready to get started?</h2>
+          <p className="text-base sm:text-lg mb-8 max-w-md mx-auto text-white/70">
             Join 50,000+ freelancers and businesses. First order free of platform fees.
           </p>
-          <div className="flex items-center justify-center gap-4 flex-wrap">
+          <div className="flex items-center justify-center gap-3 sm:gap-4 flex-wrap">
             <Link
               href="/search"
-              className="inline-flex items-center justify-center px-7 py-3.5 rounded-xl text-base font-semibold transition-all hover:shadow-md active:scale-[0.98]"
+              className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-xl text-base font-semibold transition-all hover:shadow-md active:scale-[0.98] min-h-[48px] text-white hover:opacity-95"
               style={{ background: `linear-gradient(135deg, ${C.brandLight}, ${C.brand})`, color: 'white' }}
             >
               Find Talent
             </Link>
-            <Link href={isSeller ? '/sell/dashboard' : '/sell/onboarding'}>
-              <button
-                className="px-7 py-3.5 rounded-xl text-base font-semibold border transition-all hover:bg-white/10"
-                style={{ borderColor: 'rgba(255,255,255,0.2)', color: 'white' }}
-              >
-                Become a Seller
-              </button>
+            <Link
+              href={isSeller ? '/sell/dashboard' : '/sell/onboarding'}
+              className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-xl text-base font-semibold border-2 border-white/60 text-white bg-white/5 hover:bg-white/10 transition-all min-h-[48px]"
+            >
+              Become a Seller
             </Link>
           </div>
         </div>

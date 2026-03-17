@@ -63,7 +63,7 @@ export function NavUserAvatar() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-xl pl-1 pr-2 py-1 transition hover:bg-black/[0.05]"
+        className="flex items-center gap-2 rounded-xl pl-1 pr-2 py-1 transition hover:bg-black/[0.05] min-h-[44px] min-w-[44px]"
         aria-expanded={open}
         aria-haspopup="true"
         aria-label="Account menu"
@@ -73,7 +73,7 @@ export function NavUserAvatar() {
       </button>
       {open && (
         <div
-          className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border py-2 shadow-xl"
+          className="absolute right-0 top-full z-50 mt-2 mr-2 w-64 max-w-[min(16rem,100vw-1rem)] overflow-hidden rounded-2xl border py-2 shadow-xl"
           style={{ backgroundColor: C.white, borderColor: C.border }}
         >
           <div className="border-b px-4 py-3 mb-1" style={{ borderColor: C.border }}>
@@ -96,7 +96,7 @@ export function NavUserAvatar() {
               key={item.label}
               href={item.href}
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-black/[0.03]"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-black/[0.03] min-h-[44px]"
               style={{ color: C.ink }}
             >
               <item.icon size={16} style={{ color: C.muted }} />
@@ -107,7 +107,7 @@ export function NavUserAvatar() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-red-50"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-red-50 min-h-[44px]"
               style={{ color: C.error }}
             >
               <LogOut size={16} />

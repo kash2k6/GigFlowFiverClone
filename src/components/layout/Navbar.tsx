@@ -4,20 +4,15 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
   Search,
   MessageSquare,
-  ChevronDown,
-  User,
-  Briefcase,
-  Package,
-  Heart,
-  Settings,
+  Menu,
 } from "lucide-react";
-import { Logo, C, GFAvatar, GFButton } from "@/components/gigflow/design-system";
+import { Logo, C, GFButton } from "@/components/gigflow/design-system";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "./NotificationBell";
 import { NavUserAvatar } from "./NavUserAvatar";
+import { Sheet } from "@/components/ui/Sheet";
 
 interface NavbarProps {
   user: { id: string } | null;
@@ -81,6 +76,35 @@ function pathToPage(pathname: string): string {
   return "marketplace";
 }
 
+function NavLink({
+  href,
+  children,
+  active,
+  onClick,
+  className,
+}: {
+  href: string;
+  children: React.ReactNode;
+  active?: boolean;
+  onClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className={cn(
+        "block min-h-[44px] flex items-center px-4 py-3 text-sm font-medium transition",
+        active ? "bg-black/[0.05]" : "",
+        className
+      )}
+      style={{ color: active ? C.ink : C.muted }}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function Navbar({
   user,
   mode = "buyer",
@@ -89,207 +113,342 @@ export function Navbar({
 }: NavbarProps) {
   const pathname = pathnameProp ?? usePathname();
   const currentPage = pathToPage(pathname);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (!user) {
     return (
-      <nav
-        className="fixed top-0 left-0 right-0 z-50 px-6 py-4"
+      <>
+        <nav
+          className="fixed top-0 left-0 right-0 z-50 px-4 py-4 sm:px-6"
+          style={{
+            backgroundColor: "rgba(255,255,255,0.92)",
+            backdropFilter: "blur(24px)",
+            borderBottom: `1px solid ${C.border}`,
+          }}
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between">
+            <Link href="/">
+              <Logo />
+            </Link>
+            <div className="hidden md:flex items-center gap-8">
+              <Link
+                href="/search"
+                className="text-sm font-medium hover:opacity-70 transition"
+                style={{ color: C.muted }}
+              >
+                Browse
+              </Link>
+              <Link
+                href="/sell/onboarding"
+                className="text-sm font-medium hover:opacity-70 transition"
+                style={{ color: C.muted }}
+              >
+                Become a Seller
+              </Link>
+              <Link
+                href="#"
+                className="text-sm font-medium hover:opacity-70 transition"
+                style={{ color: C.muted }}
+              >
+                Enterprise
+              </Link>
+            </div>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                className="md:hidden p-2 rounded-xl hover:bg-black/5 transition min-h-[44px] min-w-[44px] flex items-center justify-center"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open menu"
+              >
+                <Menu size={20} style={{ color: C.ink }} />
+              </button>
+              <Link href="/login" className="hidden md:block">
+                <GFButton variant="ghost" size="sm">
+                  Sign in
+                </GFButton>
+              </Link>
+              <Link href="/search" className="hidden md:block">
+                <GFButton variant="brand" size="sm">
+                  Get started
+                </GFButton>
+              </Link>
+            </div>
+          </div>
+        </nav>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen} side="right">
+          <div className="px-4 pb-6 flex flex-col gap-1" onClick={() => setMobileMenuOpen(false)}>
+            <NavLink href="/search" onClick={() => setMobileMenuOpen(false)}>
+              Browse
+            </NavLink>
+            <NavLink href="/sell/onboarding" onClick={() => setMobileMenuOpen(false)}>
+              Become a Seller
+            </NavLink>
+            <NavLink href="#" onClick={() => setMobileMenuOpen(false)}>
+              Enterprise
+            </NavLink>
+            <div className="border-t mt-4 pt-4 flex flex-col gap-2" style={{ borderColor: C.border }}>
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[44px] flex items-center justify-center px-4 rounded-xl text-sm font-medium border"
+                style={{ borderColor: C.border, color: C.ink }}
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/search"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[44px] flex items-center justify-center px-4 rounded-xl text-sm font-semibold"
+                style={{ background: C.brand, color: "white" }}
+              >
+                Get started
+              </Link>
+            </div>
+          </div>
+        </Sheet>
+      </>
+    );
+  }
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+
+  return (
+    <>
+      <header
+        className="sticky top-0 z-50 px-4 h-14 flex items-center sm:px-6"
         style={{
-          backgroundColor: "rgba(255,255,255,0.92)",
+          backgroundColor: "rgba(255,255,255,0.96)",
           backdropFilter: "blur(24px)",
           borderBottom: `1px solid ${C.border}`,
         }}
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <Link href="/">
-            <Logo />
+        <div className="w-full flex items-center gap-2 sm:gap-4">
+          <Link href="/search" className="flex-shrink-0">
+            <Logo size="sm" />
           </Link>
-          <div className="hidden md:flex items-center gap-8">
-            <Link
-              href="/search"
-              className="text-sm font-medium hover:opacity-70 transition"
-              style={{ color: C.muted }}
+
+          {mode === "buyer" && (
+            <form
+              action="/search"
+              method="get"
+              className="flex-1 max-w-md relative hidden md:block"
             >
-              Browse
-            </Link>
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: C.muted }}
+              />
+              <input
+                name="q"
+                placeholder="Search services, skills, or sellers..."
+                className="w-full pl-9 pr-4 py-2 text-sm rounded-xl border focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: C.surface,
+                  borderColor: C.border,
+                  color: C.ink,
+                  "--tw-ring-color": C.brand,
+                } as React.CSSProperties}
+              />
+            </form>
+          )}
+
+          <nav className="hidden lg:flex items-center gap-1 ml-2">
+            {mode === "buyer" ? (
+              <>
+                <Link
+                  href="/search"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    currentPage === "marketplace" && "bg-black/[0.05]"
+                  )}
+                  style={{
+                    color: currentPage === "marketplace" ? C.ink : C.muted,
+                  }}
+                >
+                  Explore
+                </Link>
+                <Link
+                  href="/orders"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    currentPage === "account" && "bg-black/[0.05]"
+                  )}
+                  style={{
+                    color: currentPage === "account" ? C.ink : C.muted,
+                  }}
+                >
+                  Orders
+                </Link>
+                <Link
+                  href="/messages"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    currentPage === "messages" && "bg-black/[0.05]"
+                  )}
+                  style={{
+                    color: currentPage === "messages" ? C.ink : C.muted,
+                  }}
+                >
+                  Messages
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/sell/dashboard"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    pathname === "/sell/dashboard" && "bg-black/[0.05]"
+                  )}
+                  style={{ color: C.muted }}
+                >
+                  Dashboard
+                </Link>
+                <Link
+                  href="/sell/gigs"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    pathname.startsWith("/sell/gigs") && "bg-black/[0.05]"
+                  )}
+                  style={{ color: C.muted }}
+                >
+                  Gigs
+                </Link>
+                <Link
+                  href="/sell/orders"
+                  className={cn(
+                    "px-3 py-2 rounded-lg text-sm font-medium transition-all",
+                    pathname === "/sell/orders" && "bg-black/[0.05]"
+                  )}
+                  style={{ color: C.muted }}
+                >
+                  Orders
+                </Link>
+              </>
+            )}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1">
+            <NotificationBell pathname={pathname} />
             <Link
-              href="/sell/onboarding"
-              className="text-sm font-medium hover:opacity-70 transition"
-              style={{ color: C.muted }}
+              href="/messages"
+              className="relative p-2 rounded-xl hover:bg-black/5 transition min-h-[44px] min-w-[44px] flex items-center justify-center"
+              aria-label="Messages"
             >
-              Become a Seller
+              <MessageSquare size={18} style={{ color: C.muted }} />
             </Link>
-            <Link
-              href="#"
-              className="text-sm font-medium hover:opacity-70 transition"
-              style={{ color: C.muted }}
-            >
-              Enterprise
-            </Link>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link href="/login">
-              <GFButton variant="ghost" size="sm">
-                Sign in
-              </GFButton>
-            </Link>
-            <Link href="/search">
+            <NavUserAvatar />
+            {mode === "buyer" && isSeller && (
+              <Link href="/sell/dashboard" className="ml-2 hidden sm:block">
+                <GFButton variant="outline" size="sm">
+                  Switch to Selling
+                </GFButton>
+              </Link>
+            )}
+            {mode === "seller" && (
+              <Link href="/" className="ml-2 hidden sm:block">
+                <GFButton variant="outline" size="sm">
+                  Switch to Buying
+                </GFButton>
+              </Link>
+            )}
+            <Link href="/sell/gigs/new" className="ml-2 hidden sm:block">
               <GFButton variant="brand" size="sm">
-                Get started
+                Create Gig
               </GFButton>
             </Link>
+            <button
+              type="button"
+              className="lg:hidden p-2 rounded-xl hover:bg-black/5 transition min-h-[44px] min-w-[44px] flex items-center justify-center ml-1"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={20} style={{ color: C.ink }} />
+            </button>
           </div>
         </div>
-      </nav>
-    );
-  }
-
-  return (
-    <header
-      className="sticky top-0 z-50 px-6 h-14 flex items-center"
-      style={{
-        backgroundColor: "rgba(255,255,255,0.96)",
-        backdropFilter: "blur(24px)",
-        borderBottom: `1px solid ${C.border}`,
-      }}
-    >
-      <div className="w-full flex items-center gap-4">
-        <Link href="/search" className="flex-shrink-0">
-          <Logo size="sm" />
-        </Link>
-
-        {mode === "buyer" && (
-          <form
-            action="/search"
-            method="get"
-            className="flex-1 max-w-md relative hidden md:block"
-          >
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: C.muted }}
-            />
-            <input
-              name="q"
-              placeholder="Search services, skills, or sellers..."
-              className="w-full pl-9 pr-4 py-2 text-sm rounded-xl border focus:outline-none focus:ring-2"
-              style={{
-                backgroundColor: C.surface,
-                borderColor: C.border,
-                color: C.ink,
-                "--tw-ring-color": C.brand,
-              } as React.CSSProperties}
-            />
-          </form>
-        )}
-
-        <nav className="hidden lg:flex items-center gap-1 ml-2">
+      </header>
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen} side="right">
+        <div className="px-4 pb-6 flex flex-col gap-1">
+          {mode === "buyer" && (
+            <form action="/search" method="get" className="mb-2 px-2">
+              <div className="relative">
+                <Search
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: C.muted }}
+                />
+                <input
+                  name="q"
+                  placeholder="Search..."
+                  className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border focus:outline-none focus:ring-2 min-h-[44px]"
+                  style={{
+                    backgroundColor: C.surface,
+                    borderColor: C.border,
+                    color: C.ink,
+                    "--tw-ring-color": C.brand,
+                  } as React.CSSProperties}
+                />
+              </div>
+            </form>
+          )}
           {mode === "buyer" ? (
             <>
-              <Link
-                href="/search"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  currentPage === "marketplace" && "bg-black/[0.05]"
-                )}
-                style={{
-                  color: currentPage === "marketplace" ? C.ink : C.muted,
-                }}
-              >
+              <NavLink href="/search" active={currentPage === "marketplace"} onClick={closeMobileMenu}>
                 Explore
-              </Link>
-              <Link
-                href="/orders"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  currentPage === "account" && "bg-black/[0.05]"
-                )}
-                style={{
-                  color: currentPage === "account" ? C.ink : C.muted,
-                }}
-              >
+              </NavLink>
+              <NavLink href="/orders" active={currentPage === "account"} onClick={closeMobileMenu}>
                 Orders
-              </Link>
-              <Link
-                href="/messages"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  currentPage === "messages" && "bg-black/[0.05]"
-                )}
-                style={{
-                  color: currentPage === "messages" ? C.ink : C.muted,
-                }}
-              >
+              </NavLink>
+              <NavLink href="/messages" active={currentPage === "messages"} onClick={closeMobileMenu}>
                 Messages
-              </Link>
+              </NavLink>
             </>
           ) : (
             <>
-              <Link
-                href="/sell/dashboard"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  pathname === "/sell/dashboard" && "bg-black/[0.05]"
-                )}
-                style={{ color: C.muted }}
-              >
+              <NavLink href="/sell/dashboard" active={pathname === "/sell/dashboard"} onClick={closeMobileMenu}>
                 Dashboard
-              </Link>
-              <Link
-                href="/sell/gigs"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  pathname.startsWith("/sell/gigs") && "bg-black/[0.05]"
-                )}
-                style={{ color: C.muted }}
-              >
+              </NavLink>
+              <NavLink href="/sell/gigs" active={pathname.startsWith("/sell/gigs")} onClick={closeMobileMenu}>
                 Gigs
-              </Link>
-              <Link
-                href="/sell/orders"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-all",
-                  pathname === "/sell/orders" && "bg-black/[0.05]"
-                )}
-                style={{ color: C.muted }}
-              >
+              </NavLink>
+              <NavLink href="/sell/orders" active={pathname === "/sell/orders"} onClick={closeMobileMenu}>
                 Orders
-              </Link>
+              </NavLink>
             </>
           )}
-        </nav>
-
-        <div className="ml-auto flex items-center gap-1">
-          <NotificationBell pathname={pathname} />
-          <Link
-            href="/messages"
-            className="relative p-2 rounded-xl hover:bg-black/5 transition"
-            aria-label="Messages"
-          >
-            <MessageSquare size={18} style={{ color: C.muted }} />
-          </Link>
-          <NavUserAvatar />
-          {mode === "buyer" && isSeller && (
-            <Link href="/sell/dashboard" className="ml-2 hidden sm:block">
-              <GFButton variant="outline" size="sm">
+          <div className="border-t mt-4 pt-4 flex flex-col gap-2" style={{ borderColor: C.border }}>
+            {mode === "buyer" && isSeller && (
+              <Link
+                href="/sell/dashboard"
+                onClick={closeMobileMenu}
+                className="min-h-[44px] flex items-center justify-center px-4 rounded-xl text-sm font-medium border"
+                style={{ borderColor: C.border, color: C.ink }}
+              >
                 Switch to Selling
-              </GFButton>
-            </Link>
-          )}
-          {mode === "seller" && (
-            <Link href="/" className="ml-2 hidden sm:block">
-              <GFButton variant="outline" size="sm">
+              </Link>
+            )}
+            {mode === "seller" && (
+              <Link
+                href="/"
+                onClick={closeMobileMenu}
+                className="min-h-[44px] flex items-center justify-center px-4 rounded-xl text-sm font-medium border"
+                style={{ borderColor: C.border, color: C.ink }}
+              >
                 Switch to Buying
-              </GFButton>
-            </Link>
-          )}
-          <Link href="/sell/gigs/new" className="ml-2 hidden sm:block">
-            <GFButton variant="brand" size="sm">
+              </Link>
+            )}
+            <Link
+              href="/sell/gigs/new"
+              onClick={closeMobileMenu}
+              className="min-h-[44px] flex items-center justify-center px-4 rounded-xl text-sm font-semibold"
+              style={{ background: C.brand, color: "white" }}
+            >
               Create Gig
-            </GFButton>
-          </Link>
+            </Link>
+          </div>
         </div>
-      </div>
-    </header>
+      </Sheet>
+    </>
   );
 }

@@ -45,7 +45,7 @@ export default async function AdminDashboardLayout({
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--gray-100)' }}>
       <NavAdmin />
-      <main className="ml-64 flex-1 p-8">{children}</main>
+      <main className="ml-0 md:ml-64 flex-1 p-4 md:p-8 pt-14 md:pt-8">{children}</main>
     </div>
   );
 }

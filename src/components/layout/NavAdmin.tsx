@@ -11,8 +11,11 @@ import {
   Globe,
   Settings,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react';
 import { Logo, Badge } from '@/components/ui';
+import { Sheet } from '@/components/ui/Sheet';
 
 const navItems = [
   { id: 'overview', href: '/admin', icon: TrendingUp, label: 'Overview' },
@@ -24,21 +27,27 @@ const navItems = [
   { id: 'settings', href: '/admin/settings', icon: Settings, label: 'Settings' },
 ];
 
-export function NavAdmin() {
-  const [pendingCount, setPendingCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetch('/api/admin/pending-count')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && typeof data.pendingCount === 'number' && setPendingCount(data.pendingCount))
-      .catch(() => {});
-  }, []);
-
+function AdminNavContent({
+  pendingCount,
+  onLinkClick,
+  showCloseButton,
+}: {
+  pendingCount: number | null;
+  onLinkClick?: () => void;
+  showCloseButton?: boolean;
+}) {
   return (
-    <aside
-      className="fixed left-0 top-0 flex h-screen w-64 flex-col p-6"
-      style={{ backgroundColor: 'var(--black)' }}
-    >
+    <>
+      {(showCloseButton && onLinkClick) && (
+        <button
+          type="button"
+          onClick={onLinkClick}
+          className="absolute top-4 right-4 p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 min-h-[44px] min-w-[44px] flex items-center justify-center"
+          aria-label="Close menu"
+        >
+          <X size={20} />
+        </button>
+      )}
       <div className="mb-8">
         <Logo dark />
         <div className="mt-2 px-2">
@@ -51,7 +60,8 @@ export function NavAdmin() {
           <Link
             key={item.id}
             href={item.href}
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[var(--gray-400)] transition-all hover:bg-white/5 hover:text-white"
+            onClick={onLinkClick}
+            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[var(--gray-400)] transition-all hover:bg-white/5 hover:text-white min-h-[44px]"
           >
             <item.icon size={18} />
             {item.label}
@@ -67,15 +77,73 @@ export function NavAdmin() {
         ))}
       </nav>
 
-      <div className="absolute bottom-6 left-6 right-6">
+      <div className="mt-auto pt-4">
         <Link
           href="/api/auth/signout?next=/admin/login"
-          className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[var(--gray-400)] hover:bg-white/5"
+          onClick={onLinkClick}
+          className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[var(--gray-400)] hover:bg-white/5 min-h-[44px]"
         >
           <LogOut size={18} />
           Logout
         </Link>
       </div>
-    </aside>
+    </>
+  );
+}
+
+export function NavAdmin() {
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/admin/pending-count')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && typeof data.pendingCount === 'number' && setPendingCount(data.pendingCount))
+      .catch(() => {});
+  }, []);
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside
+        className="fixed left-0 top-0 hidden md:flex h-screen w-64 flex-col p-6"
+        style={{ backgroundColor: 'var(--black)' }}
+      >
+        <AdminNavContent pendingCount={pendingCount} />
+      </aside>
+
+      {/* Mobile header + drawer */}
+      <div
+        className="md:hidden fixed top-0 left-0 right-0 z-40 flex h-14 items-center justify-between px-4"
+        style={{ backgroundColor: 'var(--black)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-[var(--gray-400)] hover:bg-white/5"
+          aria-label="Open menu"
+        >
+          <Menu size={22} />
+        </button>
+        <div className="flex items-center gap-2">
+          <Logo dark />
+          <Badge variant="default">Admin</Badge>
+        </div>
+        <div className="w-11" aria-hidden />
+      </div>
+
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen} side="left" showCloseButton={false}>
+        <div
+          className="relative flex h-full flex-col p-6"
+          style={{ backgroundColor: 'var(--black)' }}
+        >
+          <AdminNavContent
+            pendingCount={pendingCount}
+            onLinkClick={() => setMobileOpen(false)}
+            showCloseButton
+          />
+        </div>
+      </Sheet>
+    </>
   );
 }

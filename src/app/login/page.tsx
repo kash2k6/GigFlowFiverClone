@@ -66,7 +66,7 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen" style={{ backgroundColor: C.white }}>
-      <div className="flex flex-1 flex-col items-center justify-center px-8 py-12">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 sm:px-8 py-8 sm:py-12">
         <div className="w-full max-w-[420px]">
           <Link href="/" className="mb-12 block">
             <Logo />
