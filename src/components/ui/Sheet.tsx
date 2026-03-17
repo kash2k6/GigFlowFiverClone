@@ -67,7 +67,7 @@ export function Sheet({
       {/* Panel */}
       <div
         className={cn(
-          'absolute top-0 h-full w-[min(100vw-2rem,20rem)] max-w-sm flex flex-col bg-white shadow-xl transition-transform duration-300 ease-out',
+          'absolute top-0 h-full w-full sm:w-[min(100vw-2rem,20rem)] sm:max-w-sm flex flex-col bg-white shadow-xl transition-transform duration-300 ease-out',
           side === 'right' && 'right-0 border-l',
           side === 'left' && 'left-0 border-r',
           side === 'right' && (visible ? 'translate-x-0' : 'translate-x-full'),

@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { NavAccount } from '@/components/layout/NavAccount';
-import { Button } from '@/components/ui';
 import { VerificationButton } from '@/components/sell/VerificationButton';
 import { createClient } from '@/lib/supabase/server';
 import { getWhopVerificationStatus } from '@/lib/whop-verification';
@@ -16,17 +15,7 @@ export default async function BecomeSellerPage({
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: 'var(--gray-100)' }}>
-        <div className="text-center">
-          <h1 className="mb-4 text-2xl font-bold">Sign in required</h1>
-          <p className="mb-6 text-[var(--gray-600)]">You need to sign in to become a seller.</p>
-          <Link href="/login?next=/sell/onboarding">
-            <Button variant="primary">Sign in</Button>
-          </Link>
-        </div>
-      </div>
-    );
+    redirect('/login?signup=1&next=/sell/onboarding');
   }
 
   const { data: seller } = await supabase

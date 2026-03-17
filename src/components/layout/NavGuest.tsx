@@ -10,11 +10,8 @@ export function NavGuest() {
           <Link href="/search" className="text-sm font-medium text-[var(--gray-600)] hover:text-[var(--black)]">
             Browse
           </Link>
-          <Link href="/sell/onboarding" className="text-sm font-medium text-[var(--gray-600)] hover:text-[var(--black)]">
+          <Link href="/login?signup=1&next=/sell/onboarding" className="text-sm font-medium text-[var(--gray-600)] hover:text-[var(--black)]">
             Become a Seller
-          </Link>
-          <Link href="#" className="text-sm font-medium text-[var(--gray-600)] hover:text-[var(--black)]">
-            Enterprise
           </Link>
         </div>
         <div className="flex items-center gap-3">

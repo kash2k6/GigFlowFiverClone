@@ -168,44 +168,62 @@ export function GigDetailClient(props: GigDetailClientProps) {
               {title}
             </h1>
 
-            {/* Seller row */}
+            {/* Seller row: avatar + info column + actions; on mobile stack with clear rows */}
             <div
-              className="flex items-center gap-4 mb-6 p-4 rounded-2xl border"
+              className="mb-6 p-4 rounded-2xl border flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-4"
               style={{ borderColor: C.border, backgroundColor: C.surface }}
             >
-              <Link href={`/s/${sellerUsername || 'seller'}`} className="shrink-0">
-                <GFAvatar src={sellerAvatarUrl ?? undefined} name={sellerDisplayName} size="lg" />
-              </Link>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Link
-                    href={`/s/${sellerUsername || 'seller'}`}
-                    className="font-semibold hover:underline"
-                    style={{ color: C.ink }}
+              <div className="flex gap-3 min-w-0 flex-1">
+                <Link href={`/s/${sellerUsername || 'seller'}`} className="shrink-0">
+                  <GFAvatar src={sellerAvatarUrl ?? undefined} name={sellerDisplayName} size="lg" />
+                </Link>
+                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/s/${sellerUsername || 'seller'}`}
+                      className="font-semibold hover:underline"
+                      style={{ color: C.ink }}
+                    >
+                      {sellerDisplayName}
+                    </Link>
+                    <GFBadge variant={sellerLevelVariant as 'default' | 'brand' | 'success' | 'dark'}>{sellerLevelLabel}</GFBadge>
+                    <GFBadge variant="success" dot>Available</GFBadge>
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center gap-2 text-sm"
+                    style={{ color: C.muted }}
                   >
-                    {sellerDisplayName}
-                  </Link>
-                  <GFBadge variant={sellerLevelVariant as 'default' | 'brand' | 'success' | 'dark'}>{sellerLevelLabel}</GFBadge>
-                  <GFBadge variant="success" dot>Available</GFBadge>
+                    {reviewCount > 0 && avgRating ? (
+                      <StarRating rating={avgRating} count={reviewCount} />
+                    ) : (
+                      <span>No reviews yet</span>
+                    )}
+                    <span aria-hidden className="opacity-50">·</span>
+                    <span className="flex items-center gap-1">
+                      <Clock size={13} />
+                      {ordersInQueue} orders in queue
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 mt-1.5 flex-wrap text-sm" style={{ color: C.muted }}>
-                  {reviewCount > 0 && avgRating ? (
-                    <StarRating rating={avgRating} count={reviewCount} />
-                  ) : (
-                    <span>No reviews yet</span>
-                  )}
-                  <span>|</span>
-                  <span className="flex items-center gap-1">
-                    <Clock size={13} />{ordersInQueue} orders in queue
-                  </span>
+                <div className="hidden sm:flex items-center gap-2 shrink-0">
+                  <GigCardHeartButton gigId={gigId} inline />
+                  <Link
+                    href={`/messages?sellerId=${sellerUserId}&gigId=${gigId}&gigTitle=${encodeURIComponent(title)}`}
+                  >
+                    <GFButton variant="outline" size="sm" iconLeft={<MessageSquare size={14} />}>
+                      Contact
+                    </GFButton>
+                  </Link>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              {/* Mobile: heart + Contact on their own row */}
+              <div className="flex items-center gap-2 sm:hidden border-t pt-4" style={{ borderColor: C.border }}>
                 <GigCardHeartButton gigId={gigId} inline />
                 <Link
                   href={`/messages?sellerId=${sellerUserId}&gigId=${gigId}&gigTitle=${encodeURIComponent(title)}`}
+                  className="flex-1 min-w-0"
                 >
-                  <GFButton variant="outline" size="sm" iconLeft={<MessageSquare size={14} />}>
+                  <GFButton variant="outline" size="sm" iconLeft={<MessageSquare size={14} />} className="w-full justify-center">
                     Contact
                   </GFButton>
                 </Link>

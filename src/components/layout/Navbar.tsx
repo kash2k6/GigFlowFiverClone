@@ -139,18 +139,11 @@ export function Navbar({
                 Browse
               </Link>
               <Link
-                href="/sell/onboarding"
+                href="/login?signup=1&next=/sell/onboarding"
                 className="text-sm font-medium hover:opacity-70 transition"
                 style={{ color: C.muted }}
               >
                 Become a Seller
-              </Link>
-              <Link
-                href="#"
-                className="text-sm font-medium hover:opacity-70 transition"
-                style={{ color: C.muted }}
-              >
-                Enterprise
               </Link>
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
@@ -176,15 +169,12 @@ export function Navbar({
           </div>
         </nav>
         <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen} side="right">
-          <div className="px-4 pb-6 flex flex-col gap-1" onClick={() => setMobileMenuOpen(false)}>
+          <div className="px-4 pb-6 flex flex-col gap-1 items-center" onClick={() => setMobileMenuOpen(false)}>
             <NavLink href="/search" onClick={() => setMobileMenuOpen(false)}>
               Browse
             </NavLink>
-            <NavLink href="/sell/onboarding" onClick={() => setMobileMenuOpen(false)}>
+            <NavLink href="/login?signup=1&next=/sell/onboarding" onClick={() => setMobileMenuOpen(false)}>
               Become a Seller
-            </NavLink>
-            <NavLink href="#" onClick={() => setMobileMenuOpen(false)}>
-              Enterprise
             </NavLink>
             <div className="border-t mt-4 pt-4 flex flex-col gap-2" style={{ borderColor: C.border }}>
               <Link

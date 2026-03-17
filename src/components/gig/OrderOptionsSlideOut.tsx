@@ -328,6 +328,7 @@ export function OrderOptionsSlideOut({
                     sessionId={sessionId}
                     returnUrl={returnUrl}
                     onComplete={handleCheckoutComplete}
+                    theme="light"
                     fallback={
                       <div className="flex min-h-[320px] items-center justify-center rounded-xl border" style={{ borderColor: C.border }}>
                         <p style={{ color: C.muted }}>Loading checkout...</p>

@@ -298,7 +298,7 @@ export default async function HomePage() {
             {gigsWithProfiles.length === 0 && (
               <div className="col-span-3 rounded-2xl p-12 text-center border" style={{ backgroundColor: C.surface, borderColor: C.border }}>
                 <p style={{ color: C.muted }}>No gigs yet. Be the first to list a service!</p>
-                <Link href={isSeller ? '/sell/gigs/new' : '/sell/onboarding'} className="mt-4 inline-block">
+                <Link href={isSeller ? '/sell/gigs/new' : '/login?signup=1&next=/sell/onboarding'} className="mt-4 inline-block">
                   <GFButton variant="brand" size="sm">{isSeller ? 'Create gig' : 'Become a Seller'}</GFButton>
                 </Link>
               </div>
@@ -373,7 +373,7 @@ export default async function HomePage() {
               Find Talent
             </Link>
             <Link
-              href={isSeller ? '/sell/dashboard' : '/sell/onboarding'}
+              href={isSeller ? '/sell/dashboard' : '/login?signup=1&next=/sell/onboarding'}
               className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-xl text-base font-semibold border-2 border-white/60 text-white bg-white/5 hover:bg-white/10 transition-all min-h-[48px]"
             >
               Become a Seller

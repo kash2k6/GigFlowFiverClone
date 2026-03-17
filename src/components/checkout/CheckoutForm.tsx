@@ -71,6 +71,7 @@ export function CheckoutForm({
               planId={planId}
               returnUrl={returnUrl}
               onComplete={onComplete}
+              theme="light"
               fallback={
                 <div className="flex min-h-[400px] items-center justify-center rounded-xl border" style={{ borderColor: 'var(--gray-200)' }}>
                   <p className="text-[var(--gray-500)]">Loading checkout...</p>
