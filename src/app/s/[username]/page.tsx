@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Send, Star } from 'lucide-react';
+import { Globe, MapPin, Send, Star } from 'lucide-react';
 import { NavbarClient } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { GigCardHeartButton } from '@/components/gig/GigCardHeartButton';
@@ -14,6 +14,30 @@ const ABOUT_TRUNCATE = 280;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type PublicPortfolioItem = { id: string; title: string; image_url: string; url?: string };
+
+function parsePortfolio(raw: unknown): PublicPortfolioItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PublicPortfolioItem[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    const id = String(o.id || '').trim();
+    const image_url = String(o.image_url || '').trim();
+    if (!id || !image_url) continue;
+    const title = String(o.title || '').trim();
+    const url = o.url != null ? String(o.url).trim() : '';
+    out.push(url ? { id, title, image_url, url } : { id, title, image_url });
+  }
+  return out;
+}
+
+function externalHref(url: string): string {
+  if (!url) return '#';
+  if (/^https?:\/\//i.test(url)) return url;
+  return `https://${url}`;
+}
+
 export default async function SellerProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username: identifier } = await params;
   const supabase = await createClient();
@@ -22,12 +46,16 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
   const { data: profile } = isUserId
     ? await supabase
         .from('profiles')
-        .select('user_id, display_name, username, avatar_url, bio, skills')
+        .select(
+          'user_id, display_name, username, avatar_url, bio, skills, tagline, location, website, portfolio'
+        )
         .eq('user_id', identifier)
         .single()
     : await supabase
         .from('profiles')
-        .select('user_id, display_name, username, avatar_url, bio, skills')
+        .select(
+          'user_id, display_name, username, avatar_url, bio, skills, tagline, location, website, portfolio'
+        )
         .eq('username', identifier)
         .single();
 
@@ -87,6 +115,11 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
       ? allReviews.reduce((s, r) => s + r.rating, 0) / reviewCount
       : null;
 
+  const profileTagline = typeof profile.tagline === 'string' ? profile.tagline.trim() : '';
+  const profileLocation = typeof profile.location === 'string' ? profile.location.trim() : '';
+  const profileWebsite = typeof profile.website === 'string' ? profile.website.trim() : '';
+  const portfolioItems = parsePortfolio(profile.portfolio);
+
   const profileSkills = Array.isArray(profile.skills) ? profile.skills : [];
   const categorySkills = [...new Set(gigsWithPrice.map((g) => g.categoryName).filter(Boolean))] as string[];
   const skills = [...new Set([...profileSkills, ...categorySkills])];
@@ -123,9 +156,36 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
                     </h1>
                     <GFBadge variant={badgeVariant}>{sellerLevel.label}</GFBadge>
                   </div>
+                  {profileTagline ? (
+                    <p className="mt-1 text-sm font-medium" style={{ color: C.ink }}>
+                      {profileTagline}
+                    </p>
+                  ) : null}
                   <p className="mt-1 text-sm" style={{ color: C.muted }}>
                     @{profile.username || profile.user_id.slice(0, 8)}
                   </p>
+                  {(profileLocation || profileWebsite) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-sm" style={{ color: C.muted }}>
+                      {profileLocation && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin size={14} aria-hidden />
+                          {profileLocation}
+                        </span>
+                      )}
+                      {profileWebsite && (
+                        <a
+                          href={externalHref(profileWebsite)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline"
+                          style={{ color: C.brand }}
+                        >
+                          <Globe size={14} aria-hidden />
+                          Website
+                        </a>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-2 flex items-center gap-4 text-sm" style={{ color: C.muted }}>
                     {reviewCount > 0 ? (
                       <StarRating rating={avgRating!} count={reviewCount} size={14} />
@@ -154,6 +214,47 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
                 <p className="whitespace-pre-wrap text-[15px] leading-relaxed" style={{ color: C.muted }}>
                   {aboutTruncated}
                 </p>
+              </div>
+            )}
+
+            {portfolioItems.length > 0 && (
+              <div className="rounded-2xl border p-8" style={{ backgroundColor: C.white, borderColor: C.border }}>
+                <h2 className="mb-6 text-xl font-bold" style={{ color: C.ink }}>Portfolio</h2>
+                <div className="grid gap-6 sm:grid-cols-2">
+                  {portfolioItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="overflow-hidden rounded-2xl border"
+                      style={{ borderColor: C.border, backgroundColor: C.surface }}
+                    >
+                      <div className="relative aspect-[4/3]" style={{ backgroundColor: C.surface }}>
+                        <Image
+                          src={item.image_url}
+                          alt={item.title}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 640px) 100vw, 50vw"
+                        />
+                      </div>
+                      <div className="p-4">
+                        <h3 className="font-semibold" style={{ color: C.ink }}>
+                          {item.title}
+                        </h3>
+                        {item.url && (
+                          <a
+                            href={externalHref(item.url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-block text-sm font-medium underline-offset-2 hover:underline"
+                            style={{ color: C.brand }}
+                          >
+                            View project
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

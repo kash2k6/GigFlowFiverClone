@@ -1,7 +1,23 @@
 import { redirect } from 'next/navigation';
 import { NavAccount } from '@/components/layout/NavAccount';
-import { ProfileSettingsClient } from '@/components/profile/ProfileSettingsClient';
+import { ProfileSettingsClient, type ProfilePortfolioItem } from '@/components/profile/ProfileSettingsClient';
 import { createClient } from '@/lib/supabase/server';
+
+function toPortfolioItems(raw: unknown): ProfilePortfolioItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProfilePortfolioItem[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    const id = String(o.id || '').trim();
+    const image_url = String(o.image_url || '').trim();
+    if (!id || !image_url) continue;
+    const title = String(o.title || '').trim();
+    const url = o.url != null ? String(o.url).trim() : '';
+    out.push(url ? { id, title, image_url, url } : { id, title, image_url });
+  }
+  return out;
+}
 
 export default async function AccountSettingsPage() {
   const supabase = await createClient();
@@ -13,7 +29,9 @@ export default async function AccountSettingsPage() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('display_name, username, avatar_url, banner_url, bio, skills, whop_user_id')
+    .select(
+      'display_name, username, avatar_url, banner_url, bio, skills, whop_user_id, location, website, tagline, portfolio'
+    )
     .eq('user_id', user.id)
     .single();
 
@@ -84,6 +102,10 @@ export default async function AccountSettingsPage() {
         username={profile?.username || ''}
         bio={profile?.bio ?? ''}
         skills={Array.isArray(profile?.skills) ? profile.skills : []}
+        location={typeof profile?.location === 'string' ? profile.location : ''}
+        website={typeof profile?.website === 'string' ? profile.website : ''}
+        tagline={typeof profile?.tagline === 'string' ? profile.tagline : ''}
+        portfolio={toPortfolioItems(profile?.portfolio)}
         avatarUrl={profile?.avatar_url ?? null}
         bannerUrl={profile?.banner_url ?? null}
         ordersDone={ordersDone}

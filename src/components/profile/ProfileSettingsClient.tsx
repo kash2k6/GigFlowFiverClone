@@ -23,11 +23,17 @@ import { ProfileBannerUpload } from './ProfileBannerUpload';
 
 type ProfileTab = 'about' | 'portfolio' | 'reviews' | 'settings';
 
+export type ProfilePortfolioItem = { id: string; title: string; image_url: string; url?: string };
+
 interface ProfileSettingsClientProps {
   displayName: string;
   username: string;
   bio: string;
   skills: string[];
+  location?: string;
+  website?: string;
+  tagline?: string;
+  portfolio?: ProfilePortfolioItem[];
   avatarUrl: string | null;
   bannerUrl: string | null;
   ordersDone: number;
@@ -45,6 +51,10 @@ export function ProfileSettingsClient({
   username,
   bio: initialBio,
   skills: initialSkills,
+  location: initialLocation = '',
+  website: initialWebsite = '',
+  tagline: initialTagline = '',
+  portfolio: initialPortfolio = [],
   avatarUrl,
   bannerUrl,
   ordersDone,
@@ -60,16 +70,25 @@ export function ProfileSettingsClient({
   const [activeTab, setActiveTab] = useState<ProfileTab>('about');
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState(initialDisplayName);
-  const [tagline, setTagline] = useState('');
+  const [tagline, setTagline] = useState(initialTagline);
   const [bio, setBio] = useState(initialBio);
-  const [location, setLocation] = useState('');
-  const [website, setWebsite] = useState('');
+  const [location, setLocation] = useState(initialLocation);
+  const [website, setWebsite] = useState(initialWebsite);
   const [availability, setAvailability] = useState(true);
   const [newSkill, setNewSkill] = useState('');
   const [mySkills, setMySkills] = useState<string[]>(initialSkills);
+  const [portfolioItems, setPortfolioItems] = useState<ProfilePortfolioItem[]>(initialPortfolio);
+  const [portfolioTitle, setPortfolioTitle] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
+  const [portfolioUploading, setPortfolioUploading] = useState(false);
+  const [portfolioSaving, setPortfolioSaving] = useState(false);
+  const [portfolioError, setPortfolioError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [skillsMessage, setSkillsMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [skillsSaving, setSkillsSaving] = useState(false);
   const searchParams = useSearchParams();
   const [whopMessage, setWhopMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -85,46 +104,136 @@ export function ProfileSettingsClient({
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    setDisplayName(initialDisplayName);
+    setBio(initialBio);
+    setMySkills(initialSkills);
+    setLocation(initialLocation);
+    setWebsite(initialWebsite);
+    setTagline(initialTagline);
+    setPortfolioItems(initialPortfolio);
+  }, [initialDisplayName, initialBio, initialSkills, initialLocation, initialWebsite, initialTagline, initialPortfolio]);
+
   const completionItems = [
     { label: 'Profile photo', done: !!avatarUrl },
-    { label: 'Display name & tagline', done: !!displayName.trim() },
+    { label: 'Display name', done: !!displayName.trim() },
+    { label: 'Tagline', done: !!tagline.trim() },
     { label: 'Bio (100+ chars)', done: bio.length >= 100 },
-    { label: 'Location', done: !!location },
+    { label: 'Location', done: !!location.trim() },
     { label: 'Skills (3+)', done: mySkills.length >= 3 },
-    { label: 'Portfolio item', done: false },
+    { label: 'Portfolio item', done: portfolioItems.length > 0 },
     { label: 'At least 1 live gig', done: gigCount >= 1 },
   ];
   const completionPct = Math.round(
     (completionItems.filter((c) => c.done).length / completionItems.length) * 100
   );
 
+  const patchProfile = async (body: Record<string, unknown>) => {
+    const res = await fetch('/api/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to save');
+    return data;
+  };
+
   const handleSaveProfile = async () => {
     setError(null);
     setSuccess(false);
     setLoading(true);
     try {
-      const res = await fetch('/api/profile', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          display_name: displayName.trim() || null,
-          bio: bio.trim() || null,
-          skills: mySkills,
-        }),
+      await patchProfile({
+        display_name: displayName.trim() || null,
+        bio: bio.trim() || null,
+        skills: mySkills,
+        location: location.trim() || null,
+        website: website.trim() || null,
+        tagline: tagline.trim() || null,
+        portfolio: portfolioItems,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || 'Failed to save');
-        return;
-      }
       setSuccess(true);
       setEditing(false);
       router.refresh();
-    } catch {
-      setError('Failed to save');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSaveSkills = async () => {
+    setSkillsMessage(null);
+    setSkillsSaving(true);
+    try {
+      await patchProfile({ skills: mySkills });
+      setSkillsMessage({ type: 'ok', text: 'Skills saved.' });
+      router.refresh();
+    } catch (e) {
+      setSkillsMessage({ type: 'err', text: e instanceof Error ? e.message : 'Failed to save skills' });
+    } finally {
+      setSkillsSaving(false);
+    }
+  };
+
+  const handleSavePortfolio = async (items: ProfilePortfolioItem[]) => {
+    setPortfolioError(null);
+    setPortfolioSaving(true);
+    try {
+      await patchProfile({ portfolio: items });
+      router.refresh();
+    } catch (e) {
+      setPortfolioError(e instanceof Error ? e.message : 'Failed to save portfolio');
+    } finally {
+      setPortfolioSaving(false);
+    }
+  };
+
+  const handleAddPortfolioWork = async () => {
+    if (!portfolioFile) {
+      setPortfolioError('Choose an image first.');
+      return;
+    }
+    setPortfolioError(null);
+    setPortfolioUploading(true);
+    try {
+      const fd = new FormData();
+      fd.set('file', portfolioFile);
+      const up = await fetch('/api/profile/portfolio/upload', { method: 'POST', body: fd });
+      const upData = await up.json().catch(() => ({}));
+      if (!up.ok) {
+        setPortfolioError(upData.error || 'Upload failed');
+        return;
+      }
+      const url = upData.url as string;
+      if (!url) {
+        setPortfolioError('No image URL returned');
+        return;
+      }
+      const item: ProfilePortfolioItem = {
+        id: crypto.randomUUID(),
+        title: portfolioTitle.trim() || 'Portfolio work',
+        image_url: url,
+        ...(portfolioUrl.trim() ? { url: portfolioUrl.trim() } : {}),
+      };
+      const next = [...portfolioItems, item];
+      setPortfolioItems(next);
+      setPortfolioTitle('');
+      setPortfolioUrl('');
+      setPortfolioFile(null);
+      await handleSavePortfolio(next);
+    } catch {
+      setPortfolioError('Upload failed');
+    } finally {
+      setPortfolioUploading(false);
+    }
+  };
+
+  const removePortfolioItem = async (id: string) => {
+    const next = portfolioItems.filter((p) => p.id !== id);
+    setPortfolioItems(next);
+    await handleSavePortfolio(next);
   };
 
   return (
@@ -187,7 +296,7 @@ export function ProfileSettingsClient({
                     )}
                   </div>
                   <p className="text-sm mt-0.5" style={{ color: C.muted }}>
-                    {tagline || `@${username || 'username'}`}
+                    {tagline.trim() ? tagline : `@${username || 'username'}`}
                   </p>
                 </>
               )}
@@ -296,12 +405,13 @@ export function ProfileSettingsClient({
                   <h3 className="font-bold" style={{ color: C.ink }}>
                     Skills
                   </h3>
-                  {editing && (
-                    <span className="text-xs" style={{ color: C.muted }}>
-                      {mySkills.length} skills
-                    </span>
-                  )}
+                  <span className="text-xs" style={{ color: C.muted }}>
+                    {mySkills.length} skills
+                  </span>
                 </div>
+                <p className="text-xs mb-3" style={{ color: C.muted }}>
+                  Add skills below, then click Save skills to store them on your profile.
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {mySkills.map((skill) => (
                     <div
@@ -310,51 +420,65 @@ export function ProfileSettingsClient({
                       style={{ borderColor: C.border, color: C.ink, backgroundColor: C.surface }}
                     >
                       {skill}
-                      {editing && (
-                        <button
-                          type="button"
-                          onClick={() => setMySkills(mySkills.filter((s) => s !== skill))}
-                          className="hover:text-red-500 transition"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {editing && (
-                    <div
-                      className="inline-flex items-center gap-1 border rounded-full overflow-hidden"
-                      style={{ borderColor: C.border }}
-                    >
-                      <input
-                        value={newSkill}
-                        onChange={(e) => setNewSkill(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && newSkill.trim()) {
-                            setMySkills([...mySkills, newSkill.trim()]);
-                            setNewSkill('');
-                          }
-                        }}
-                        placeholder="Add skill..."
-                        className="px-3 py-1.5 text-sm bg-transparent focus:outline-none"
-                        style={{ color: C.ink, width: 120 }}
-                      />
                       <button
                         type="button"
-                        onClick={() => {
-                          if (newSkill.trim()) {
-                            setMySkills([...mySkills, newSkill.trim()]);
-                            setNewSkill('');
-                          }
-                        }}
-                        className="px-2 py-1.5"
-                        style={{ backgroundColor: C.brandMuted, color: C.brand }}
+                        onClick={() => setMySkills(mySkills.filter((s) => s !== skill))}
+                        className="hover:text-red-500 transition"
+                        aria-label={`Remove ${skill}`}
                       >
-                        <Plus size={14} />
+                        <X size={12} />
                       </button>
                     </div>
-                  )}
+                  ))}
+                  <div
+                    className="inline-flex items-center gap-1 border rounded-full overflow-hidden"
+                    style={{ borderColor: C.border }}
+                  >
+                    <input
+                      value={newSkill}
+                      onChange={(e) => setNewSkill(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newSkill.trim()) {
+                          setMySkills([...mySkills, newSkill.trim()]);
+                          setNewSkill('');
+                        }
+                      }}
+                      placeholder="Add skill..."
+                      className="px-3 py-1.5 text-sm bg-transparent focus:outline-none"
+                      style={{ color: C.ink, width: 120 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (newSkill.trim()) {
+                          setMySkills([...mySkills, newSkill.trim()]);
+                          setNewSkill('');
+                        }
+                      }}
+                      className="px-2 py-1.5"
+                      style={{ backgroundColor: C.brandMuted, color: C.brand }}
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
                 </div>
+                {skillsMessage && (
+                  <p
+                    className="text-xs mt-3"
+                    style={{ color: skillsMessage.type === 'ok' ? C.success : C.error }}
+                  >
+                    {skillsMessage.text}
+                  </p>
+                )}
+                <GFButton
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={handleSaveSkills}
+                  disabled={skillsSaving}
+                >
+                  {skillsSaving ? 'Saving…' : 'Save skills'}
+                </GFButton>
               </div>
 
               <div
@@ -450,27 +574,97 @@ export function ProfileSettingsClient({
           <div className="pb-10">
             <div className="flex items-center justify-between mb-5">
               <p className="text-sm" style={{ color: C.muted }}>
-                0 items
+                {portfolioItems.length} {portfolioItems.length === 1 ? 'item' : 'items'}
               </p>
-              <GFButton variant="brand" size="sm" iconLeft={<Plus size={14} />}>
-                Add Work
+            </div>
+            {portfolioError && (
+              <p className="text-sm mb-4" style={{ color: C.error }}>
+                {portfolioError}
+              </p>
+            )}
+            <div
+              className="rounded-2xl border p-6 mb-8 space-y-4 max-w-xl"
+              style={{ backgroundColor: C.white, borderColor: C.border }}
+            >
+              <h3 className="font-bold text-sm" style={{ color: C.ink }}>
+                Add portfolio work
+              </h3>
+              <GFInput
+                label="Title"
+                placeholder="Project title"
+                value={portfolioTitle}
+                onChange={(e) => setPortfolioTitle(e.target.value)}
+              />
+              <GFInput
+                label="Link (optional)"
+                placeholder="https://…"
+                value={portfolioUrl}
+                onChange={(e) => setPortfolioUrl(e.target.value)}
+              />
+              <div>
+                <label className="text-xs font-medium block mb-2" style={{ color: C.muted }}>
+                  Image
+                </label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  className="text-sm w-full"
+                  onChange={(e) => setPortfolioFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
+              <GFButton
+                variant="brand"
+                size="sm"
+                iconLeft={<Plus size={14} />}
+                onClick={handleAddPortfolioWork}
+                disabled={portfolioUploading || portfolioSaving || !portfolioFile}
+              >
+                {portfolioUploading ? 'Uploading…' : 'Add work'}
               </GFButton>
             </div>
-            <button
-              type="button"
-              className="rounded-2xl border-2 border-dashed aspect-[1/1.1] w-full max-w-xs flex flex-col items-center justify-center gap-2 hover:border-orange-400 transition-all"
-              style={{ borderColor: C.border }}
-            >
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: C.brandMuted }}
-              >
-                <Plus size={18} style={{ color: C.brand }} />
-              </div>
-              <span className="text-sm font-medium" style={{ color: C.muted }}>
-                Add work
-              </span>
-            </button>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {portfolioItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border overflow-hidden group relative"
+                  style={{ backgroundColor: C.white, borderColor: C.border }}
+                >
+                  <div className="aspect-[4/3] relative bg-black/5">
+                    <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+                  </div>
+                  <div className="p-4">
+                    <p className="font-semibold text-sm" style={{ color: C.ink }}>
+                      {item.title}
+                    </p>
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs mt-1 inline-block underline"
+                        style={{ color: C.brand }}
+                      >
+                        View link
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removePortfolioItem(item.id)}
+                    disabled={portfolioSaving}
+                    className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                    aria-label="Remove"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {portfolioItems.length === 0 && (
+              <p className="text-sm" style={{ color: C.muted }}>
+                No portfolio items yet. Add an image and title above.
+              </p>
+            )}
           </div>
         )}
 
