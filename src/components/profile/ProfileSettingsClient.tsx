@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import {
   MapPin,
   Link2,
@@ -56,6 +56,7 @@ export function ProfileSettingsClient({
   gigCount,
   whopLinked = false,
 }: ProfileSettingsClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ProfileTab>('about');
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState(initialDisplayName);
@@ -118,7 +119,7 @@ export function ProfileSettingsClient({
       }
       setSuccess(true);
       setEditing(false);
-      if (typeof window !== 'undefined') window.location.reload();
+      router.refresh();
     } catch {
       setError('Failed to save');
     } finally {

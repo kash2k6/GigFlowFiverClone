@@ -165,7 +165,7 @@ export default async function AccountPage() {
       totalEarnings: totalCents >= 1000 ? `$${(totalCents / 1000).toFixed(1)}K` : `$${(totalCents / 100).toFixed(0)}`,
       activeOrders: activeCount ?? 0,
       avgRating: '4.97',
-      responseRate: '98%',
+      responseRate: 'N/A',
     };
   }
 

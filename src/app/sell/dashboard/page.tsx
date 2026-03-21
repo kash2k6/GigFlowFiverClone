@@ -357,7 +357,7 @@ const pkgIds = orderPkgIds;
       activeOrdersDueThisWeek={activeOrdersDueThisWeek}
       avgRating={avgRating}
       reviewsCount={(allReviews || []).length}
-      responseRate="98%"
+      responseRate="N/A"
       earningsByMonth={earningsByMonth.length > 0 ? earningsByMonth : Array.from({ length: 5 }, (_, i) => {
         const d = new Date(now);
         d.setMonth(d.getMonth() - (4 - i));

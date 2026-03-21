@@ -112,7 +112,13 @@ export function AccountWorkspace({
             { label: 'Total Earnings', value: sellerStats.totalEarnings, change: '+12%', icon: DollarSign, positive: true },
             { label: 'Active Orders', value: String(sellerStats.activeOrders), change: '', icon: Package, positive: true },
             { label: 'Avg. Rating', value: sellerStats.avgRating, change: '0', icon: Star, positive: true },
-            { label: 'Response Rate', value: sellerStats.responseRate, change: '+1%', icon: Clock, positive: true },
+            {
+              label: 'Response Rate',
+              value: sellerStats.responseRate === 'N/A' ? 'N/A' : sellerStats.responseRate,
+              change: sellerStats.responseRate === 'N/A' ? '' : '+1%',
+              icon: Clock,
+              positive: true,
+            },
           ].map((stat, i) => (
             <div
               key={i}

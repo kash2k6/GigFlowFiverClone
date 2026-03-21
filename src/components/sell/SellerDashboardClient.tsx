@@ -160,6 +160,8 @@ export function SellerDashboardClient({
               sub: 'vs last month',
               icon: DollarSign,
               color: C.brand,
+              showTrend: true,
+              subColor: C.success,
             },
             {
               label: 'Active Orders',
@@ -167,6 +169,8 @@ export function SellerDashboardClient({
               sub: activeOrdersDueThisWeek > 0 ? `${activeOrdersDueThisWeek} due this week` : 'All caught up',
               icon: Package,
               color: C.info,
+              showTrend: true,
+              subColor: C.success,
             },
             {
               label: 'Avg Rating',
@@ -174,13 +178,17 @@ export function SellerDashboardClient({
               sub: `${reviewsCount} total reviews`,
               icon: Star,
               color: C.warning,
+              showTrend: true,
+              subColor: C.success,
             },
             {
               label: 'Response Rate',
-              value: responseRate,
-              sub: 'Avg reply time',
+              value: responseRate === 'N/A' ? 'N/A' : responseRate,
+              sub: responseRate === 'N/A' ? 'Not enough data yet' : 'Avg reply time',
               icon: Clock,
               color: C.success,
+              showTrend: responseRate !== 'N/A',
+              subColor: responseRate === 'N/A' ? C.muted : C.success,
             },
           ].map((s, i) => (
             <div
@@ -195,7 +203,7 @@ export function SellerDashboardClient({
                 >
                   <s.icon size={17} style={{ color: s.color }} />
                 </div>
-                <TrendingUp size={14} style={{ color: C.success }} />
+                {s.showTrend ? <TrendingUp size={14} style={{ color: C.success }} /> : <span className="w-[14px]" aria-hidden />}
               </div>
               <div className="text-2xl font-bold" style={{ color: C.ink }}>
                 {s.value}
@@ -203,7 +211,7 @@ export function SellerDashboardClient({
               <div className="text-xs mt-0.5" style={{ color: C.muted }}>
                 {s.label}
               </div>
-              <div className="text-xs mt-1.5 font-medium" style={{ color: C.success }}>
+              <div className="text-xs mt-1.5 font-medium" style={{ color: s.subColor }}>
                 {s.sub}
               </div>
             </div>

@@ -84,6 +84,7 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
   const activeTab = STEPS[step].label;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState(false);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -185,6 +186,7 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
   const handleSubmit = async (publish?: boolean) => {
     setLoading(true);
     setError(null);
+    setSaveSuccess(false);
     const payload = {
       title: title.trim(),
       description: description.trim(),
@@ -233,10 +235,25 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
       }
       if (publish && slug) {
         router.push(`/g/${slug}`);
-      } else {
-        router.push('/sell/gigs');
+        router.refresh();
+        setLoading(false);
+        return;
       }
+      if (gigId) {
+        setSaveSuccess(true);
+        setLoading(false);
+        router.refresh();
+        return;
+      }
+      if (data?.id) {
+        router.replace(`/sell/gigs/${data.id}/edit`);
+        router.refresh();
+        setLoading(false);
+        return;
+      }
+      router.push('/sell/gigs');
       router.refresh();
+      setLoading(false);
     } catch {
       setError(gigId ? 'Failed to update gig' : 'Failed to create gig');
       setLoading(false);
@@ -246,6 +263,7 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
   const handleSaveAndPreview = async () => {
     setLoading(true);
     setError(null);
+    setSaveSuccess(false);
     const payload = {
       title: title.trim(),
       description: description.trim(),
@@ -292,6 +310,7 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
         }
         if (slug) router.push(`/g/${slug}`);
         else router.push('/sell/gigs');
+        setLoading(false);
       } else {
         const res = await fetch('/api/sell/gigs', {
           method: 'POST',
@@ -306,6 +325,7 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
         }
         if (data.slug) router.push(`/g/${data.slug}`);
         else router.push('/sell/gigs');
+        setLoading(false);
       }
       router.refresh();
     } catch {
@@ -355,6 +375,11 @@ export function GigCreateForm({ categories, gigId, slug, initialData, currentSta
 
       {error && (
         <div className="mb-6 rounded-xl p-4 text-sm" style={{ backgroundColor: '#FEE2E2', color: C.error }}>{error}</div>
+      )}
+      {saveSuccess && (
+        <div className="mb-6 rounded-xl p-4 text-sm" style={{ backgroundColor: '#DCFCE7', color: C.ink }}>
+          Changes saved.
+        </div>
       )}
 
       {/* Tab content */}
