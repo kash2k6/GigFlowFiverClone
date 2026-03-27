@@ -1,15 +1,15 @@
-# How I Built a Patreon-Style Creator Platform with Next.js, Supabase, and Whop
+# How to Build a Fiverr Clone with Next.js, Supabase, and Whop
 
-If you want to build a Patreon-style app, you need more than a landing page and a payment button. You need creator onboarding, identity checks, discovery, checkout, order management, payouts, and admin moderation.
+If you want to build a Fiverr-style marketplace, you need more than a landing page and a payment button. You need seller onboarding, identity checks, discovery, checkout, order management, payouts, and admin moderation.
 
 This article walks through how I built that system using my GigFlow codebase:
 
 - **Frontend:** Next.js App Router + React + Tailwind
 - **Backend:** Next.js route handlers + Supabase
 - **Database:** Postgres + RLS + SQL migrations
-- **Payments + creator payouts:** Whop Connect + embedded checkout/components
+- **Payments + seller payouts:** Whop Connect + embedded checkout/components
 
-This is the same style of build as a "Patreon clone" guide, but based on what is actually implemented in this repo.
+This is a practical "how to build a Fiverr clone" guide based on what is actually implemented in this repo.
 
 ---
 
@@ -17,7 +17,7 @@ This is the same style of build as a "Patreon clone" guide, but based on what is
 
 At a high level, GigFlow supports:
 
-- Public creator/service discovery (`/`, `/search`, `/categories/[slug]`, `/g/[slug]`)
+- Public service discovery (`/`, `/search`, `/categories/[slug]`, `/g/[slug]`)
 - Buyer and seller accounts
 - "Become a seller" onboarding + KYC flow (`/sell/onboarding`, `/sell/kyc`)
 - Gig/package/extras setup (`/sell/gigs`, `/sell/gigs/new`, `/sell/gigs/[id]/edit`)
@@ -26,7 +26,7 @@ At a high level, GigFlow supports:
 - Seller dashboard + payout and withdrawal support
 - Admin moderation and operations (`/admin/...`)
 
-If you are building a Patreon-style platform, this gives you the key monetization infrastructure: onboarding, money movement, and creator tooling.
+If you are building a Fiverr-style platform, this gives you the key marketplace infrastructure: seller onboarding, money movement, and order operations.
 
 ---
 
@@ -43,7 +43,7 @@ Main app code lives in `src/app`, with route handlers in `src/app/api`.
 
 ---
 
-## 2) Data model: creators, gigs, orders, and payments
+## 2) Data model: sellers, gigs, orders, and payments
 
 The core schema is in:
 
@@ -70,7 +70,7 @@ for each row
 execute function public.enforce_kyc_before_gig_publish();
 ```
 
-That means creators cannot publish until KYC is verified, even if UI checks are bypassed.
+That means sellers cannot publish until KYC is verified, even if UI checks are bypassed.
 
 ---
 
@@ -116,7 +116,7 @@ And enforced in seller UX:
 
 ---
 
-## 4) Discovery and creator pages
+## 4) Discovery and seller pages
 
 Public discovery pages are implemented with server components querying Supabase:
 
@@ -202,20 +202,20 @@ Statuses used in the DB enum:
 - `revision_requested`
 - `completed`
 
-This is the backbone for a creator monetization platform where buyers and creators collaborate after payment.
+This is the backbone for a Fiverr-style marketplace where buyers and sellers collaborate after payment.
 
 ---
 
-## 7) Payouts and withdrawals for creators
+## 7) Payouts and withdrawals for sellers
 
-Creators can access payout functionality from the seller dashboard:
+Sellers can access payout functionality from the seller dashboard:
 
 - `src/app/sell/dashboard/page.tsx`
 - `src/components/sell/SellPayoutsProvider.tsx`
 - `src/app/api/sell/payouts-token/route.ts`
 - `src/app/api/sell/withdraw/route.ts`
 
-The app issues a Whop access token for the creator's company and wraps dashboard UI in `PayoutsSession` so payout components can run in-app.
+The app issues a Whop access token for the seller's company and wraps dashboard UI in `PayoutsSession` so payout components can run in-app.
 
 ---
 
@@ -234,7 +234,7 @@ And moderation APIs such as:
 - `src/app/api/admin/gigs/[id]/approve/route.ts`
 - `src/app/api/admin/gigs/[id]/reject/route.ts`
 
-For Patreon-style products, this matters because trust and abuse prevention become critical once money and creator reputation are involved.
+For Fiverr-style products, this matters because trust and abuse prevention become critical once money and seller reputation are involved.
 
 ---
 
@@ -255,24 +255,24 @@ The repo already includes environment guidance in:
 
 ---
 
-## 10) How this maps to a true Patreon clone
+## 10) How this maps to a true Fiverr clone
 
-This repo already solves major Patreon-like infrastructure:
+This repo already solves major Fiverr-like infrastructure:
 
-- Creator onboarding
+- Seller onboarding
 - KYC + payout readiness
 - Real payment rails
-- Member/customer transactions
-- Creator dashboards
-- Admin tooling
+- Buyer checkout and order creation
+- Seller dashboards
+- Admin tooling and moderation
 
-If I wanted to make it even closer to Patreon, I'd add:
+If I wanted to make it even closer to Fiverr, I'd add:
 
-1. **Recurring memberships** (monthly/yearly tiers instead of one-time packages)
-2. **Creator post feed** (locked content by tier)
-3. **Member-only communities** (chat/posts per tier)
-4. **Churn + retention analytics**
-5. **Tier upgrade/downgrade management**
+1. **Custom offers and quote negotiation** before checkout
+2. **Milestones and partial deliveries** for larger projects
+3. **Stronger ranking/relevancy search** for marketplace discovery
+4. **Dispute center UX** with clearer buyer/seller resolution flows
+5. **Advanced seller analytics** (impressions, clicks, conversion, repeat buyers)
 
 But the hard part (identity, payouts, order/payment architecture, and platform governance) is already in place.
 
@@ -280,13 +280,13 @@ But the hard part (identity, payouts, order/payment architecture, and platform g
 
 ## Final thoughts
 
-Building a Patreon-style platform is not mostly a UI problem. It is a systems problem:
+Building a Fiverr-style platform is not mostly a UI problem. It is a systems problem:
 
 - payment safety
-- creator identity/compliance
+- seller identity/compliance
 - order/state transitions
 - payout reliability
 - moderation controls
 
-This codebase gives you a strong foundation to ship creator monetization products quickly. If you want, you can now layer recurring subscription tiers and content gating on top of the same architecture.
+This codebase gives you a strong foundation to ship a Fiverr-style marketplace quickly. From here, you can focus on better discovery, conversion, and seller tooling.
 
