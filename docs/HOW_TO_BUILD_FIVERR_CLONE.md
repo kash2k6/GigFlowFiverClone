@@ -1,716 +1,1538 @@
 # How to Build a Fiverr Clone with Next.js, Supabase, and Whop
 
-An implementation guide based on the **actual GigFlow codebase**.
+This is a full implementation playbook based on the real GigFlow repository.
 
-This document is intentionally detailed. It explains:
+This version includes all requested additions:
 
-- what is implemented,
-- where it is implemented (exact file paths),
-- why each architectural choice was made,
-- and what tradeoffs that choice introduces.
+1. **Endpoint-by-endpoint payload examples** (request/response),
+2. **SQL snippets mapped to every migration**,
+3. **A copy-paste runbook** to build from scratch in execution order.
 
 ---
 
 ## Table of contents
 
-1. [Goals and product shape](#goals-and-product-shape)
-2. [System architecture (with diagrams)](#system-architecture-with-diagrams)
-3. [Repository map and module boundaries](#repository-map-and-module-boundaries)
-4. [Frontend routes by persona (guest/buyer/seller/admin)](#frontend-routes-by-persona-guestbuyerselleradmin)
+1. [Goals and product boundaries](#goals-and-product-boundaries)
+2. [Architecture diagrams and flow rationale](#architecture-diagrams-and-flow-rationale)
+3. [Repository structure and module responsibilities](#repository-structure-and-module-responsibilities)
+4. [Frontend routes by persona](#frontend-routes-by-persona)
 5. [Authentication and session lifecycle](#authentication-and-session-lifecycle)
-6. [Data model and migration timeline](#data-model-and-migration-timeline)
-7. [RLS model and security boundaries](#rls-model-and-security-boundaries)
-8. [Seller onboarding and KYC gating](#seller-onboarding-and-kyc-gating)
-9. [Gig catalog and discovery architecture](#gig-catalog-and-discovery-architecture)
-10. [Checkout and order creation pipeline](#checkout-and-order-creation-pipeline)
-11. [Order lifecycle state machine](#order-lifecycle-state-machine)
-12. [Messaging architecture (Supabase + Whop)](#messaging-architecture-supabase--whop)
-13. [Seller dashboard, payouts, and withdrawals](#seller-dashboard-payouts-and-withdrawals)
-14. [Admin moderation and operations](#admin-moderation-and-operations)
-15. [Environment variables and deployment surfaces](#environment-variables-and-deployment-surfaces)
-16. [Why each major choice was made (tradeoffs)](#why-each-major-choice-was-made-tradeoffs)
-17. [Hardening checklist before scale](#hardening-checklist-before-scale)
-18. [How to move from this to fuller Fiverr parity](#how-to-move-from-this-to-fuller-fiverr-parity)
+6. [Database and migration timeline (with SQL snippets)](#database-and-migration-timeline-with-sql-snippets)
+7. [RLS and security boundaries](#rls-and-security-boundaries)
+8. [Whop integration deep dive](#whop-integration-deep-dive)
+9. [API payload catalog (request/response examples)](#api-payload-catalog-requestresponse-examples)
+10. [Order state machine and lifecycle internals](#order-state-machine-and-lifecycle-internals)
+11. [Messaging architecture (Supabase + Whop DM)](#messaging-architecture-supabase--whop-dm)
+12. [Seller dashboard, payouts, and finance operations](#seller-dashboard-payouts-and-finance-operations)
+13. [Admin moderation and operational tooling](#admin-moderation-and-operational-tooling)
+14. [Build-from-scratch copy-paste runbook](#build-from-scratch-copy-paste-runbook)
+15. [Production hardening checklist](#production-hardening-checklist)
+16. [How to reach fuller Fiverr parity](#how-to-reach-fuller-fiverr-parity)
 
 ---
 
-## Goals and product shape
+## Goals and product boundaries
 
-This codebase targets a Fiverr-style marketplace:
+GigFlow is a Fiverr-style marketplace where:
 
-- buyers browse and purchase services,
-- sellers publish service packages and deliver work,
-- the platform handles trust, payments, and moderation.
+- buyers discover and buy fixed-scope service packages,
+- sellers publish gigs and deliver work in an order workspace,
+- platform controls trust/compliance/payment/operations.
 
-### What already exists
+### What is implemented now
 
-The implemented surface includes:
+Public:
 
-- Public discovery:
-  - `/`, `/search`, `/categories/[slug]`, `/g/[slug]`, `/s/[username]`
-- Buyer workspace:
-  - `/orders`, `/orders/[id]`, `/messages`, `/notifications`, `/account`
-- Seller workspace:
-  - `/sell/onboarding`, `/sell/kyc`, `/sell/dashboard`, `/sell/gigs`, `/sell/orders`
-- Admin workspace:
-  - `/admin/*` dashboard, gigs review, sellers, disputes, webhooks
+- `/`, `/search`, `/categories/[slug]`, `/g/[slug]`, `/s/[username]`
 
-### Why this scope
+Buyer:
 
-A Fiverr clone lives or dies on operational flow, not static pages. This app prioritizes:
+- `/orders`, `/orders/[id]`, `/messages`, `/notifications`, `/account`, `/account/settings`, `/account/favorites`
 
-1. **Money movement correctness** (checkout -> order -> payout),
-2. **Trust controls** (KYC gating + moderation),
-3. **Execution tooling** (requirements, delivery, revisions, messaging).
+Seller:
+
+- `/sell/onboarding`, `/sell/kyc`, `/sell/dashboard`, `/sell/gigs`, `/sell/gigs/new`, `/sell/gigs/[id]/edit`, `/sell/orders`
+
+Admin:
+
+- `/admin/login`, `/admin/*` dashboard routes
+
+### Why this boundary
+
+A marketplace succeeds only if core operating loops are robust:
+
+1. **Conversion loop**: discovery -> checkout -> order creation.
+2. **Execution loop**: requirements -> delivery -> revision/acceptance.
+3. **Settlement loop**: payment -> earnings visibility -> withdrawal.
+4. **Trust loop**: KYC + moderation + disputes.
+
+This codebase focuses on those loops first.
 
 ---
 
-## System architecture (with diagrams)
+## Architecture diagrams and flow rationale
 
-### High-level architecture
+### System architecture
 
 ```mermaid
 flowchart LR
-  U[Browser Client] --> N[Next.js App Router]
-  N --> API[Next API Route Handlers]
-  API --> SB[(Supabase Postgres + Storage)]
-  API --> WH[Whop APIs]
-  N --> SC[Server Components]
-  SC --> SB
+  Browser[Browser / React client] --> Next[Next.js App Router]
+  Next --> API[Route Handlers /api/*]
+  Next --> SC[Server Components]
+  API --> Supabase[(Supabase Postgres + Storage)]
+  SC --> Supabase
+  API --> Whop[Whop APIs]
 ```
 
-### Request and auth lifecycle
+### Session model
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
-  participant M as Next Middleware
-  participant A as App/API Route
-  participant S as Supabase Auth
+  participant MW as middleware.ts
+  participant SA as Supabase Auth
+  participant R as Route (Page/API)
 
-  B->>M: Request /any-route
-  M->>S: getUser() (refresh cookie/session state)
-  S-->>M: user or anonymous
-  M-->>A: continue request
-  A->>S: getUser() (route-level auth)
-  S-->>A: user identity
+  B->>MW: request
+  MW->>SA: getUser() refresh
+  SA-->>MW: auth context
+  MW-->>R: continue
+  R->>SA: getUser() check
+  SA-->>R: user or null
 ```
 
-### Purchase lifecycle overview
+Why this is done:
+
+- Middleware keeps auth cookies fresh across SSR/App Router transitions.
+- Route-level checks ensure each endpoint/page still authorizes correctly.
+
+### Checkout pipeline
 
 ```mermaid
 sequenceDiagram
-  participant Buyer
+  participant U as Buyer
   participant UI as OrderOptionsSlideOut
   participant API as /api/checkout/*
-  participant Whop
+  participant WH as Whop
   participant DB as Supabase DB
 
-  Buyer->>UI: Select package + extras
+  U->>UI: choose package/extras
   UI->>API: POST /checkout/create
-  API->>Whop: create checkout configuration
-  Whop-->>API: sessionId
+  API->>WH: checkoutConfigurations.create
+  WH-->>API: sessionId
   API-->>UI: sessionId
-  UI->>Whop: WhopCheckoutEmbed(sessionId)
-  Whop-->>Buyer: Payment success redirect
+  UI->>WH: WhopCheckoutEmbed(sessionId)
+  WH-->>U: redirect success
   UI->>API: POST /checkout/confirm
-  API->>Whop: retrieve config metadata
+  API->>WH: checkoutConfigurations.retrieve
   API->>DB: insert order + notifications
   API-->>UI: orderId
 ```
 
----
+Why split `create` and `confirm`:
 
-## Repository map and module boundaries
-
-### Core directories
-
-- `src/app/**`
-  - Pages and API handlers (Next App Router)
-- `src/components/**`
-  - UI modules by domain (gig, checkout, orders, messages, sell, layout, admin)
-- `src/lib/**`
-  - Shared utilities and third-party adapters
-- `supabase/migrations/*.sql`
-  - Schema + policy evolution
-- `docs/*.md`
-  - Operational and integration docs
-
-### Why this split
-
-- Keeps feature logic close to routes (`src/app`).
-- Keeps UI components reusable and domain-grouped (`src/components`).
-- Keeps infrastructure adapters isolated (`src/lib`).
-- Keeps data model history explicit (`supabase/migrations`), which is critical for marketplaces.
+- Avoids creating local orders for abandoned checkout attempts.
+- Local order is minted only after return/confirmation path.
 
 ---
 
-## Frontend routes by persona (guest/buyer/seller/admin)
+## Repository structure and module responsibilities
 
-### Guest routes
+### Key folders
+
+- `src/app/**` - pages and API route handlers
+- `src/components/**` - domain UI components
+- `src/lib/**` - platform helpers (Supabase, Whop utilities, URL helpers)
+- `supabase/migrations/*.sql` - schema history and policy evolution
+- `docs/*.md` and `Projectplan.md` - implementation and planning docs
+
+### Important platform files
+
+- `src/middleware.ts`
+- `src/lib/supabase/middleware.ts`
+- `src/lib/supabase/server.ts`
+- `src/lib/app-url.ts`
+
+Why this split:
+
+- separates delivery surface (`app`) from reusable domain logic (`components`),
+- keeps infrastructure concerns composable (`lib`),
+- keeps data changes auditable over time (SQL migrations).
+
+---
+
+## Frontend routes by persona
+
+### Guest/public
 
 - Home: `src/app/page.tsx`
 - Search: `src/app/search/page.tsx`
-- Category listing: `src/app/categories/[slug]/page.tsx`
-- Gig page: `src/app/g/[slug]/page.tsx`
+- Category: `src/app/categories/[slug]/page.tsx`
+- Gig detail: `src/app/g/[slug]/page.tsx`
 - Seller profile: `src/app/s/[username]/page.tsx`
-- Login/signup: `src/app/login/page.tsx`
-- Checkout completion landing: `src/app/checkout/complete/page.tsx`
+- Login: `src/app/login/page.tsx`
+- Checkout completion: `src/app/checkout/complete/page.tsx`
 
-`src/app/checkout/page.tsx` intentionally redirects to `/search`, because checkout is embedded inside gig detail UX rather than a standalone page.
+Note: `src/app/checkout/page.tsx` redirects to `/search` because checkout is performed from gig detail slideout.
 
-**Why:** reduces context switching and cart abandonment by keeping buyers in-flow.
+### Buyer
 
-### Buyer routes
+- Orders list/detail:
+  - `src/app/orders/page.tsx`
+  - `src/app/orders/[id]/page.tsx`
+- Messaging:
+  - `src/app/messages/page.tsx`
+- Notifications:
+  - `src/app/notifications/page.tsx`
+- Account:
+  - `src/app/account/page.tsx`
+  - `src/app/account/settings/page.tsx`
+  - `src/app/account/favorites/page.tsx`
 
-- Orders list: `src/app/orders/page.tsx`
-- Order detail: `src/app/orders/[id]/page.tsx`
-  - Buyer experience: `src/components/orders/OrderTrackClient.tsx`
-- Messages: `src/app/messages/page.tsx`
-- Notifications: `src/app/notifications/page.tsx`
-- Account workspace: `src/app/account/page.tsx`
-- Account settings: `src/app/account/settings/page.tsx`
-- Favorites: `src/app/account/favorites/page.tsx`
+### Seller
 
-### Seller routes
-
-- Onboarding: `src/app/sell/onboarding/page.tsx`
-- KYC status: `src/app/sell/kyc/page.tsx`
-- KYC return callback UX: `src/app/sell/kyc/return/page.tsx`
-- Seller dashboard: `src/app/sell/dashboard/page.tsx`
-- Seller gigs list/new/edit:
+- Onboarding/KYC:
+  - `src/app/sell/onboarding/page.tsx`
+  - `src/app/sell/kyc/page.tsx`
+  - `src/app/sell/kyc/return/page.tsx`
+- Seller workspace:
+  - `src/app/sell/dashboard/page.tsx`
   - `src/app/sell/gigs/page.tsx`
   - `src/app/sell/gigs/new/page.tsx`
   - `src/app/sell/gigs/[id]/edit/page.tsx`
-- Seller orders: `src/app/sell/orders/page.tsx`
-- Seller notifications: `src/app/sell/notifications/page.tsx`
+  - `src/app/sell/orders/page.tsx`
+  - `src/app/sell/notifications/page.tsx`
 
-### Admin routes
+### Admin
 
-- Login: `src/app/admin/login/page.tsx`
-- Role gate layout: `src/app/admin/(dashboard)/layout.tsx`
-- Dashboard pages:
+- Login:
+  - `src/app/admin/login/page.tsx`
+- Guarded dashboard layout:
+  - `src/app/admin/(dashboard)/layout.tsx`
+- Overview and tooling:
   - `src/app/admin/(dashboard)/page.tsx`
-  - `src/app/admin/(dashboard)/gigs/page.tsx`
-  - `src/app/admin/(dashboard)/gigs/[id]/page.tsx`
-  - `src/app/admin/(dashboard)/orders/page.tsx`
-  - `src/app/admin/(dashboard)/sellers/page.tsx`
-  - `src/app/admin/(dashboard)/disputes/page.tsx`
-  - `src/app/admin/(dashboard)/webhooks/page.tsx`
-  - `src/app/admin/(dashboard)/settings/page.tsx`
+  - `.../gigs/page.tsx`
+  - `.../gigs/[id]/page.tsx`
+  - `.../orders/page.tsx`
+  - `.../sellers/page.tsx`
+  - `.../disputes/page.tsx`
+  - `.../webhooks/page.tsx`
+  - `.../settings/page.tsx`
 
 ---
 
 ## Authentication and session lifecycle
 
-### Session refresh middleware
+### Supabase session lifecycle
 
-- `src/middleware.ts`
-- `src/lib/supabase/middleware.ts`
-
-Middleware calls `supabase.auth.getUser()` for incoming requests to keep cookie/session state synchronized.
-
-**Why:** reduces stale-session edge cases in App Router apps with mixed server/client rendering.
-
-### Server/client Supabase clients
-
-- Server user-scoped:
+- Middleware refresh:
+  - `src/lib/supabase/middleware.ts#updateSession`
+- Server client:
   - `src/lib/supabase/server.ts#createClient`
-- Server privileged:
+- Admin service-role client:
   - `src/lib/supabase/server.ts#createAdminClient`
-- Browser:
-  - `src/lib/supabase/client.ts`
 
-**Why this separation:**
+Why:
 
-- User-scoped client enforces RLS naturally.
-- Admin client is used only where elevated operations are necessary (cross-user notifications, system reconciliation, storage writes).
+- `createClient()` enforces RLS naturally for user actions.
+- `createAdminClient()` is reserved for privileged server flows (e.g., system notifications, cross-user reconciliation).
 
-### Whop OAuth auth/link flow
+### Whop OAuth lifecycle
 
-- Start OAuth:
-  - `/api/auth/whop/authorize`
-  - `/api/auth/whop/link`
-- Callback:
-  - `/api/auth/callback/whop`
+Start routes:
 
-PKCE + state is stored via cookie `whop_oauth_pkce`, then callback:
+- `GET /api/auth/whop/authorize`
+- `GET /api/auth/whop/link`
 
-1. validates state,
-2. exchanges code for token,
-3. fetches userinfo,
-4. links existing profile or creates user/magic link path.
+Callback route:
 
-**Why:** supports both:
+- `GET /api/auth/callback/whop`
 
-- direct Whop sign-in,
-- and linking Whop to an existing account for chat and payouts.
+PKCE cookie key:
+
+- `whop_oauth_pkce`
+
+Why:
+
+- PKCE protects OAuth code exchange.
+- Dual start routes support two use cases:
+  - login with Whop,
+  - link Whop account to existing user.
 
 ---
 
-## Data model and migration timeline
+## Database and migration timeline (with SQL snippets)
 
-Migrations live in `supabase/migrations`.
+All migrations are in `supabase/migrations`.
 
-### Timeline
+## 1) `20250311000000_initial_schema.sql`
 
-1. `20250311000000_initial_schema.sql`  
-   full foundation schema + enums + RLS + KYC trigger
-2. `20250311000001_seed_categories.sql`  
-   category seed
-3. `20250311000002_signup_role.sql`  
-   signup role behavior
-4. `20250311000003_category_images.sql`
-5. `20250311000004_avatars_bucket.sql`
-6. `20250311000005_gig_gallery.sql`
-7. `20250311000006_gig_status_requires_modification.sql`
-8. `20250314000000_gig_requirements_schema.sql`
-9. `20250315000000_user_favorites.sql`
-10. `20250315000001_conversations_messages.sql`
-11. `20250316000000_notifications.sql`
-12. `20250317000000_profile_bio_skills.sql`
-13. `20250318000000_conversations_seller_insert.sql`
-14. `20250319000000_profile_banner.sql`
-15. `20250320000000_conversations_whop_channel.sql`
-16. `20250321000000_profiles_whop_user.sql`
-17. `20250322000000_profile_portfolio_fields.sql`
+Purpose:
 
-### Core entities
+- establish core enums, tables, indexes, helper functions, RLS, and KYC publish trigger.
 
-- Identity:
-  - `profiles`, `seller_accounts`
-- Marketplace:
-  - `categories`, `gigs`, `gig_packages`, `gig_extras`
-- Transactional workflow:
-  - `orders`, `order_requirements`, `order_deliveries`, `order_messages`, `reviews`
-- Payment and operational audit:
-  - `whop_checkout_configs`, `whop_payments`, `webhook_events`, `admin_actions`
-- Collaboration/engagement:
-  - `conversations`, `conversation_messages`, `notifications`, `user_favorites`
+Representative SQL:
 
-### Entity relationship diagram
+```sql
+create type public.order_status as enum (
+  'awaiting_requirements',
+  'in_progress',
+  'delivered',
+  'revision_requested',
+  'completed',
+  'cancel_requested',
+  'cancelled',
+  'disputed',
+  'refunded'
+);
+```
 
-```mermaid
-erDiagram
-  profiles ||--o| seller_accounts : has
-  profiles ||--o{ gigs : owns
-  gigs ||--o{ gig_packages : has
-  gigs ||--o{ gig_extras : has
-  gigs ||--o{ orders : purchased_as
-  orders ||--o| order_requirements : has
-  orders ||--o{ order_deliveries : has
-  orders ||--o{ order_messages : has
-  orders ||--o| reviews : has
-  profiles ||--o{ conversations : buyer_or_seller
-  conversations ||--o{ conversation_messages : has
+```sql
+create trigger trg_enforce_kyc_before_gig_publish
+before insert or update of status
+on public.gigs
+for each row
+execute function public.enforce_kyc_before_gig_publish();
+```
+
+Why:
+
+- locks in data contracts before building feature routes.
+- enforces compliance-sensitive behavior at DB layer.
+
+## 2) `20250311000001_seed_categories.sql`
+
+```sql
+insert into public.categories (slug, name) values
+  ('design', 'Design'),
+  ('development', 'Development'),
+  ('marketing', 'Marketing'),
+  ('writing', 'Writing'),
+  ('video', 'Video'),
+  ('music', 'Music')
+on conflict (slug) do nothing;
+```
+
+Why:
+
+- fast initial marketplace taxonomy for navigation/discovery pages.
+
+## 3) `20250311000002_signup_role.sql`
+
+```sql
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  signup_role text;
+begin
+  signup_role := new.raw_user_meta_data->>'signup_role';
+  insert into public.profiles (user_id, email, display_name, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    case when signup_role = 'seller' then 'seller'::public.user_role else 'buyer'::public.user_role end
+  );
+  return new;
+end;
+$$;
+```
+
+Why:
+
+- enables explicit buyer/seller onboarding path at signup.
+
+## 4) `20250311000003_category_images.sql`
+
+```sql
+alter table public.categories add column if not exists image_url text;
+```
+
+Why:
+
+- supports visual category cards on discovery pages.
+
+## 5) `20250311000004_avatars_bucket.sql`
+
+```sql
+insert into storage.buckets (id, name, public)
+values ('avatars', 'avatars', true)
+on conflict (id) do update set public = true;
+```
+
+```sql
+create policy "Users can upload own avatar"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'avatars'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+```
+
+Why:
+
+- safe user-media uploads with folder ownership.
+
+## 6) `20250311000005_gig_gallery.sql`
+
+```sql
+alter table public.gigs add column if not exists gallery jsonb not null default '[]'::jsonb;
+```
+
+```sql
+insert into storage.buckets (id, name, public)
+values ('gig-media', 'gig-media', true)
+on conflict (id) do update set public = true;
+```
+
+Why:
+
+- allows rich gig media (images/video) and public listing thumbnails.
+
+## 7) `20250311000006_gig_status_requires_modification.sql`
+
+```sql
+do $$ begin
+  alter type public.gig_status add value 'requires_modification';
+exception when duplicate_object then null;
+end $$;
+```
+
+Why:
+
+- adds moderation feedback loop between draft/review/publish.
+
+## 8) `20250314000000_gig_requirements_schema.sql`
+
+```sql
+alter table public.gigs add column if not exists requirements_schema jsonb not null default '[]'::jsonb;
+```
+
+Why:
+
+- defines structured buyer intake requirements before seller starts.
+
+## 9) `20250315000000_user_favorites.sql`
+
+```sql
+create table if not exists public.user_favorites (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  gig_id uuid not null references public.gigs(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, gig_id)
+);
+```
+
+Why:
+
+- supports save/return behavior, improving buyer conversion intent.
+
+## 10) `20250315000001_conversations_messages.sql`
+
+```sql
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  buyer_user_id uuid not null references auth.users(id) on delete cascade,
+  seller_user_id uuid not null references auth.users(id) on delete cascade,
+  gig_id uuid references public.gigs(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (buyer_user_id, seller_user_id, gig_id)
+);
+```
+
+```sql
+alter publication supabase_realtime add table public.conversation_messages;
+```
+
+Why:
+
+- provides order-adjacent communication and realtime collaboration.
+
+## 11) `20250316000000_notifications.sql`
+
+```sql
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(user_id) on delete cascade,
+  type text not null,
+  title text not null,
+  body text,
+  link text,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+```
+
+Why:
+
+- central user alert bus for orders/messages/system actions.
+
+## 12) `20250317000000_profile_bio_skills.sql`
+
+```sql
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists skills text[] default '{}';
+```
+
+Why:
+
+- improves seller profile quality and trust.
+
+## 13) `20250318000000_conversations_seller_insert.sql`
+
+```sql
+create policy "conversations insert seller"
+  on public.conversations for insert
+  with check (auth.uid() = seller_user_id);
+```
+
+Why:
+
+- allows sellers to initiate conversations too (not buyer-only).
+
+## 14) `20250319000000_profile_banner.sql`
+
+```sql
+alter table public.profiles add column if not exists banner_url text;
+```
+
+Why:
+
+- richer profile branding and credibility.
+
+## 15) `20250320000000_conversations_whop_channel.sql`
+
+```sql
+alter table public.conversations
+  add column if not exists whop_channel_id text;
+```
+
+Why:
+
+- links local conversations to Whop DM channels when available.
+
+## 16) `20250321000000_profiles_whop_user.sql`
+
+```sql
+alter table public.profiles
+  add column if not exists whop_user_id text,
+  add column if not exists whop_refresh_token text;
+```
+
+Why:
+
+- needed for Whop chat token generation and account linking.
+
+## 17) `20250322000000_profile_portfolio_fields.sql`
+
+```sql
+alter table public.profiles add column if not exists location text;
+alter table public.profiles add column if not exists website text;
+alter table public.profiles add column if not exists tagline text;
+alter table public.profiles add column if not exists portfolio jsonb not null default '[]'::jsonb;
+```
+
+Why:
+
+- supports seller profile conversion with stronger portfolio presentation.
+
+---
+
+## RLS and security boundaries
+
+### Core enforcement patterns
+
+- self access:
+  - profiles, seller accounts, favorites, notifications
+- participant access:
+  - orders and conversations
+- admin-only operational visibility:
+  - `whop_payments`, `webhook_events`, `admin_actions`
+
+### Why RLS is essential here
+
+Marketplace systems are inherently multi-tenant. RLS gives row-level tenant isolation in DB, not just in application code.
+
+### Critical DB rule
+
+KYC publish gate trigger ensures seller cannot publish gig unless `seller_accounts.kyc_status = verified`.
+
+Why:
+
+- compliance/business integrity must be DB-enforced and non-bypassable.
+
+---
+
+## Whop integration deep dive
+
+### Connected account creation
+
+- `GET /api/sell/onboard`
+- `GET /api/sell/onboard/link`
+
+Creates company under `WHOP_PLATFORM_COMPANY_ID` and stores `seller_accounts.whop_company_id`.
+
+### KYC status flow
+
+- `GET /api/sell/kyc/status`
+- `POST /api/sell/kyc/sync`
+- helper: `src/lib/whop-verification.ts`
+
+### Checkout
+
+- `POST /api/checkout/create`
+- Whop embed in `OrderOptionsSlideOut`
+- `POST /api/checkout/confirm`
+
+### Payout and balance
+
+- `GET /api/sell/balance`
+- `GET /api/sell/payouts-token`
+- `GET /api/sell/payout-methods`
+- `POST /api/sell/withdraw`
+
+### OAuth and chat
+
+- `GET /api/auth/whop/authorize`
+- `GET /api/auth/whop/link`
+- `GET /api/auth/callback/whop`
+- `GET /api/chat/token` + alias `GET /api/token`
+- `GET /api/conversations/[id]/whop-channel`
+
+Why Whop was used:
+
+- compresses payment/payout/KYC complexity and shortens build time for marketplace-critical rails.
+
+---
+
+## API payload catalog (request/response examples)
+
+Below are practical payload examples for key API families.
+
+## Auth APIs
+
+### `GET /api/auth/whop/authorize`
+
+Request:
+
+```http
+GET /api/auth/whop/authorize
+```
+
+Response:
+
+- `302` redirect to Whop OAuth authorize URL.
+- sets cookie `whop_oauth_pkce`.
+
+### `GET /api/auth/whop/link`
+
+Request:
+
+```http
+GET /api/auth/whop/link
+```
+
+Response:
+
+- `302` redirect to Whop OAuth authorize URL (link-intent PKCE payload in cookie).
+
+### `GET /api/auth/verify-admin`
+
+Response example:
+
+```json
+{
+  "isAdmin": true
+}
+```
+
+### `GET|POST /api/auth/signout`
+
+Response:
+
+- `302` redirect to app URL (or `next` path).
+
+## Checkout APIs
+
+### `POST /api/checkout/create`
+
+Request body:
+
+```json
+{
+  "gigId": "2dd84b7f-8a9b-4ea7-8967-03dfbce89c90",
+  "gigTitle": "I will design your SaaS landing page",
+  "packageId": "044fbcd6-0f2b-4f24-bf2e-8d8b79d5dca0",
+  "packageTitle": "Standard",
+  "quantity": 1,
+  "extras": [
+    { "id": "3af232f3-a0b7-4836-8c20-6d522d9ee88d", "title": "Priority delivery", "price_cents": 5000 }
+  ],
+  "totalCents": 25000
+}
+```
+
+Success response:
+
+```json
+{
+  "sessionId": "chk_cfg_123",
+  "purchaseUrl": "https://whop.com/checkout/..."
+}
+```
+
+Error examples:
+
+```json
+{ "error": "Missing required fields: gigId, packageId, totalCents" }
+```
+
+```json
+{ "error": "Gig not found" }
+```
+
+### `POST /api/checkout/confirm`
+
+Request body:
+
+```json
+{
+  "session_id": "chk_cfg_123",
+  "receipt_id": "optional_receipt"
+}
+```
+
+Success response:
+
+```json
+{
+  "orderId": "a892e5c6-2127-4d91-a6ba-c1d9f2a0b2b3"
+}
+```
+
+## Order APIs
+
+### `POST /api/orders/[id]/requirements`
+
+Request:
+
+```json
+{
+  "answers": {
+    "req_brand": "Acme Labs",
+    "req_style": "Modern and minimal"
+  },
+  "attachments": [
+    { "url": "https://example.com/spec.pdf", "name": "spec.pdf" }
+  ]
+}
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/orders/[id]/deliver`
+
+Request:
+
+```json
+{
+  "message": "Here is your first delivery package.",
+  "items": [
+    { "url": "https://example.com/final.zip", "name": "final.zip" }
+  ]
+}
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/orders/[id]/request-revision`
+
+Request:
+
+```http
+POST /api/orders/{id}/request-revision
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/orders/[id]/accept-delivery`
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/orders/[id]/review`
+
+Request:
+
+```json
+{
+  "rating": 5,
+  "reviewText": "Fast communication and excellent output."
+}
+```
+
+Success:
+
+```json
+{ "success": true }
+```
+
+Validation error:
+
+```json
+{ "error": "Rating must be 1–5" }
+```
+
+## Messaging APIs
+
+### `POST /api/conversations/create`
+
+Buyer-initiated request:
+
+```json
+{
+  "sellerUserId": "8f72d3fa-1eca-487f-94e2-d96bb6b7de1c",
+  "gigId": "2dd84b7f-8a9b-4ea7-8967-03dfbce89c90"
+}
+```
+
+Seller-initiated request:
+
+```json
+{
+  "buyerUserId": "f5ca31ce-5f71-44ab-b8ef-842c5dc3fdea",
+  "gigId": "2dd84b7f-8a9b-4ea7-8967-03dfbce89c90"
+}
+```
+
+Response:
+
+```json
+{
+  "conversationId": "76f2dc90-c79c-4f7d-9fca-c8ad16da8980"
+}
+```
+
+### `POST /api/conversations/[id]/messages`
+
+Request:
+
+```json
+{
+  "body": "Hi! Can you confirm delivery timeline?"
+}
+```
+
+Response (inserted message row):
+
+```json
+{
+  "id": "bce0f547-12be-4e0f-82e8-f190f5243f0f",
+  "conversation_id": "76f2dc90-c79c-4f7d-9fca-c8ad16da8980",
+  "sender_user_id": "8f72d3fa-1eca-487f-94e2-d96bb6b7de1c",
+  "body": "Hi! Can you confirm delivery timeline?",
+  "created_at": "2026-03-27T14:00:00.000Z"
+}
+```
+
+### `GET /api/conversations/[id]/whop-channel`
+
+Possible success:
+
+```json
+{
+  "channelId": "chat_xxx",
+  "name": "Gig conversation"
+}
+```
+
+Possible graceful error:
+
+```json
+{
+  "error": "Both buyer and seller must link their Whop account in Account Settings to use live chat.",
+  "code": "NEED_TWO_PARTICIPANTS"
+}
+```
+
+## Seller APIs
+
+### `POST /api/sell/gigs`
+
+Request:
+
+```json
+{
+  "title": "I will build your Next.js MVP",
+  "description": "End-to-end MVP delivery",
+  "category_id": "d6d27a57-9db3-4a3b-8662-e3386456f8b9",
+  "gallery": [{ "url": "https://...", "type": "image" }],
+  "faq": [{ "question": "Do you include deployment?", "answer": "Yes" }],
+  "requirements_schema": [{ "id": "req_1", "type": "text", "question": "Project summary", "required": true }],
+  "packages": [
+    {
+      "tier": "basic",
+      "title": "Basic",
+      "description": "Starter scope",
+      "price_cents": 50000,
+      "delivery_days": 7,
+      "revisions_included": 1,
+      "includes": ["Landing page", "Setup"]
+    }
+  ],
+  "extras": [
+    {
+      "title": "Priority support",
+      "description": "Fast response",
+      "price_cents": 15000,
+      "delivery_days_add": 0,
+      "max_quantity": 1
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{
+  "id": "c1b05c2f-74b2-4fe5-9ca5-5268958df995",
+  "slug": "i-will-build-your-next-js-mvp-8f4a0ea1"
+}
+```
+
+### `PATCH /api/sell/gigs/[id]`
+
+Request (partial):
+
+```json
+{
+  "title": "Updated title",
+  "status": "review"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "c1b05c2f-74b2-4fe5-9ca5-5268958df995",
+  "slug": "updated-title-8f4a0ea1"
+}
+```
+
+### `POST /api/sell/gigs/upload`
+
+Request:
+
+- `multipart/form-data` with field `file`
+
+Response:
+
+```json
+{
+  "url": "https://.../storage/v1/object/public/gig-media/{userId}/{file}",
+  "type": "image"
+}
+```
+
+### `GET /api/sell/kyc/status`
+
+Response:
+
+```json
+{
+  "verified": false,
+  "status": "pending",
+  "companyId": "biz_xxx"
+}
+```
+
+### `POST /api/sell/kyc/sync`
+
+Response:
+
+```json
+{
+  "verified": true,
+  "synced": true
+}
+```
+
+### `GET /api/sell/payout-methods`
+
+Response:
+
+```json
+{
+  "payoutMethods": [
+    {
+      "id": "pm_xxx",
+      "account_reference": "****1234",
+      "institution_name": "Bank",
+      "nickname": "Primary",
+      "is_default": true,
+      "currency": "usd",
+      "category": "bank_account",
+      "name": "Checking"
+    }
+  ]
+}
+```
+
+### `POST /api/sell/withdraw`
+
+Request:
+
+```json
+{
+  "amount": 12000,
+  "currency": "usd",
+  "payout_method_id": "pm_xxx"
+}
+```
+
+Response:
+
+```json
+{
+  "success": true,
+  "withdrawalId": "wd_xxx",
+  "status": "pending",
+  "amount": 12000
+}
+```
+
+## Notifications/profile/favorites APIs
+
+### `GET /api/notifications`
+
+Response:
+
+```json
+{
+  "notifications": [
+    {
+      "id": "9f9b7f0f-6c55-4962-9620-2c6f8f993ff8",
+      "type": "order",
+      "title": "Order confirmed",
+      "body": "I will design your SaaS landing page",
+      "link": "/orders/...",
+      "read_at": null,
+      "created_at": "2026-03-27T10:10:00.000Z"
+    }
+  ],
+  "unreadCount": 1
+}
+```
+
+### `PATCH /api/notifications`
+
+Mark all:
+
+```json
+{ "markAllRead": true }
+```
+
+Mark one:
+
+```json
+{ "notificationId": "9f9b7f0f-6c55-4962-9620-2c6f8f993ff8" }
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `GET /api/profile/me`
+
+Response:
+
+```json
+{
+  "avatar_url": "https://...",
+  "display_name": "Jane Doe",
+  "username": "janedoe",
+  "email": "jane@example.com",
+  "isSeller": true
+}
+```
+
+### `PATCH /api/profile`
+
+Request:
+
+```json
+{
+  "display_name": "Jane Doe",
+  "username": "janedoe",
+  "bio": "Product designer",
+  "skills": ["figma", "ux"],
+  "location": "NYC",
+  "website": "https://janedoe.dev",
+  "tagline": "Designing clear interfaces",
+  "portfolio": [
+    {
+      "id": "p1",
+      "title": "Landing page",
+      "image_url": "https://...",
+      "url": "https://..."
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/favorites/toggle`
+
+Request:
+
+```json
+{ "gigId": "2dd84b7f-8a9b-4ea7-8967-03dfbce89c90" }
+```
+
+Response:
+
+```json
+{ "favorited": true }
+```
+
+### `GET /api/favorites/check?gigId=...`
+
+Response:
+
+```json
+{ "favorited": true }
+```
+
+### `GET /api/favorites/check`
+
+Response:
+
+```json
+{ "ids": ["gig_uuid_1", "gig_uuid_2"] }
+```
+
+## Admin APIs
+
+### `GET /api/admin/pending-count`
+
+```json
+{ "pendingCount": 4 }
+```
+
+### `POST /api/admin/gigs/[id]/approve`
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/admin/gigs/[id]/reject`
+
+```json
+{ "ok": true }
+```
+
+### `GET /api/admin/disputes`
+
+```json
+{
+  "disputes": [
+    {
+      "dispute": {
+        "id": "dp_xxx",
+        "amount": 12000,
+        "currency": "usd",
+        "status": "needs_response",
+        "reason": "product_not_received",
+        "created_at": "2026-03-27T09:00:00.000Z"
+      },
+      "sellerName": "Seller Name",
+      "sellerEmail": "seller@example.com",
+      "companyId": "biz_xxx"
+    }
+  ],
+  "whopConfigured": true
+}
 ```
 
 ---
 
-## RLS model and security boundaries
-
-### Policy intent
-
-RLS in initial migration establishes core guarantees:
-
-- users manage their own profiles/seller rows,
-- published gigs are public; non-published are owner/admin scoped,
-- order data is buyer/seller/admin scoped,
-- admin-only visibility for sensitive operational tables.
-
-### KYC publish enforcement
-
-`enforce_kyc_before_gig_publish` trigger blocks `gigs.status = 'published'` unless seller has verified KYC.
-
-**Why DB trigger instead of UI-only check:**
-
-- UI checks are bypassable.
-- Trigger is source-of-truth enforcement for compliance-critical rule.
-
-### Storage policies
-
-`avatars` and `gig-media` policies enforce object writes within user UID folders.
-
-**Why:** prevents cross-account object overwrite/leak through storage API misuse.
-
----
-
-## Seller onboarding and KYC gating
-
-### Entry points
-
-- Seller onboarding page:
-  - `src/app/sell/onboarding/page.tsx`
-- Onboarding API:
-  - `src/app/api/sell/onboard/route.ts`
-  - `src/app/api/sell/onboard/link/route.ts`
-
-### Flow (sequence)
-
-```mermaid
-sequenceDiagram
-  participant User
-  participant SellOnboard as /sell/onboarding
-  participant API as /api/sell/onboard
-  participant Whop
-  participant DB
-
-  User->>SellOnboard: Click continue to verification
-  SellOnboard->>API: GET onboard
-  API->>DB: check/create seller_accounts
-  API->>Whop: companies.create(parent_company_id)
-  Whop-->>API: company.id
-  API->>DB: persist whop_company_id + kyc_status
-  API->>Whop: accountLinks.create(account_onboarding)
-  API-->>User: redirect to Whop onboarding URL
-```
-
-### KYC sync
-
-- Status endpoint:
-  - `src/app/api/sell/kyc/status/route.ts`
-- Sync endpoint:
-  - `src/app/api/sell/kyc/sync/route.ts`
-- UI status page:
-  - `src/app/sell/kyc/page.tsx`
-- Return bridge page:
-  - `src/app/sell/kyc/return/page.tsx`
-
-`/sell/kyc/return` posts `whop-verification-complete` to parent/opener when embedded/popup to keep UX smooth.
-
-**Why:** supports iframe/popup/direct return variants without trapping user.
-
----
-
-## Gig catalog and discovery architecture
-
-### Core discovery pages
-
-- Home (`src/app/page.tsx`) loads categories, featured gigs, seller metadata.
-- Search (`src/app/search/page.tsx`) performs query + in-memory filter/sort pass for budget/rating/delivery.
-- Gig detail (`src/app/g/[slug]/page.tsx`) joins:
-  - gig core data,
-  - packages + extras,
-  - seller profile,
-  - review aggregates,
-  - seller performance rollups.
-
-### Gig detail composition
-
-- Main renderer: `src/components/gig/GigDetailClient.tsx`
-- Sidebar/actions: `src/components/gig/GigDetailSidebar.tsx`
-- Checkout slideout: `src/components/gig/OrderOptionsSlideOut.tsx`
-
-**Why split component responsibilities:**
-
-- `page.tsx` keeps data loading server-side,
-- client components manage interactive state and checkout transitions,
-- easier to isolate expensive server joins from fast client interactions.
-
----
-
-## Checkout and order creation pipeline
-
-### Components and endpoints involved
-
-- UI:
-  - `src/components/gig/OrderOptionsSlideOut.tsx`
-  - `src/app/checkout/complete/page.tsx`
-  - `src/components/checkout/CheckoutCompleteHandler.tsx`
-- API:
-  - `POST /api/checkout/create`
-  - `POST /api/checkout/confirm`
-
-### Why two-step create/confirm
-
-1. `create` stage:
-   - configure Whop checkout session from selected package/extras.
-2. `confirm` stage:
-   - after payment completion callback/return, resolve metadata and create internal `orders` record.
-
-This decoupling prevents premature order creation for abandoned checkout sessions.
-
-### Pipeline diagram
-
-```mermaid
-flowchart TD
-  A[Buyer picks package/extras] --> B[POST /api/checkout/create]
-  B --> C[Whop checkout config created]
-  C --> D[WhopCheckoutEmbed payment]
-  D --> E[Return to /checkout/complete]
-  E --> F[POST /api/checkout/confirm]
-  F --> G[Insert orders row]
-  G --> H[Insert notifications]
-  H --> I[Redirect buyer to order workspace]
-```
-
----
-
-## Order lifecycle state machine
-
-### State transitions currently implemented
+## Order state machine and lifecycle internals
 
 ```mermaid
 stateDiagram-v2
   [*] --> awaiting_requirements
-  awaiting_requirements --> in_progress: buyer submits requirements
+  awaiting_requirements --> in_progress: requirements submitted
   in_progress --> delivered: seller delivers
   delivered --> revision_requested: buyer requests revision
   revision_requested --> delivered: seller re-delivers
-  delivered --> completed: buyer accepts delivery
+  delivered --> completed: buyer accepts
 ```
 
-### Endpoint mapping
+Why this shape:
 
-- `awaiting_requirements` -> `in_progress`
-  - `POST /api/orders/[id]/requirements`
-- `in_progress` -> `delivered`
-  - `POST /api/orders/[id]/deliver`
-- `delivered` -> `revision_requested`
-  - `POST /api/orders/[id]/request-revision`
-- `delivered` -> `completed`
-  - `POST /api/orders/[id]/accept-delivery`
-- review insertion and completion logic
-  - `POST /api/orders/[id]/review`
-
-### Buyer and seller interfaces
-
-- Buyer UX:
-  - `src/components/orders/OrderTrackClient.tsx`
-- Seller UX:
-  - `src/components/orders/OrderTrackSellerClient.tsx`
-
-**Why explicit status machine:**  
-marketplace trust requires clear and auditable state transitions, not ad-hoc mutable records.
+- Keeps each actor action explicit.
+- Simplifies UI messaging and permission checks.
+- Improves auditability of lifecycle for disputes.
 
 ---
 
-## Messaging architecture: Supabase + Whop
+## Messaging architecture (Supabase + Whop DM)
 
-### Native messaging path (base layer)
+### Base path (always available)
 
-Tables:
+- conversations table + messages table
+- realtime stream on `conversation_messages`
+- chat UI remains functional regardless of Whop state
 
-- `conversations`
-- `conversation_messages`
+### Whop enhanced path
 
-Routes:
+1. create/fetch DM channel id (`/api/conversations/[id]/whop-channel`)
+2. fetch token (`/api/token`)
+3. render embed (`WhopChatEmbed`)
 
-- `POST /api/conversations/create`
-- `POST /api/conversations/[id]/messages`
+Why dual path:
 
-UI:
-
-- `src/app/messages/page.tsx`
-- `src/components/messages/MessagesView.tsx`
-- `src/components/messages/ChatPanel.tsx`
-
-Realtime:
-
-- `conversation_messages` is added to `supabase_realtime` publication in
-  - `20250315000001_conversations_messages.sql`
-
-### Whop-enhanced chat path (optional)
-
-Routes:
-
-- `GET /api/conversations/[id]/whop-channel` (create/retrieve DM channel id)
-- `GET /api/chat/token` and alias `GET /api/token`
-
-UI:
-
-- `src/components/messages/WhopChatEmbed.tsx`
-
-Fallback behavior:
-
-- If token/channel fails, the chat panel keeps using Supabase messaging.
-
-**Why dual-layer design:**
-
-- guarantees baseline messaging availability,
-- while enabling richer Whop-native DM when both sides are linked.
+- avoids single-point failure on third-party chat auth/channel provisioning.
 
 ---
 
-## Seller dashboard, payouts, and withdrawals
+## Seller dashboard, payouts, and finance operations
 
-### Seller dashboard aggregation
+Key files:
 
-- Page:
-  - `src/app/sell/dashboard/page.tsx`
-- Client:
-  - `src/components/sell/SellerDashboardClient.tsx`
+- `src/app/sell/dashboard/page.tsx`
+- `src/components/sell/SellerDashboardClient.tsx`
+- `src/components/sell/SellPayoutsProvider.tsx`
+- `src/app/api/sell/balance/route.ts`
+- `src/app/api/sell/payouts-token/route.ts`
+- `src/app/api/sell/payout-methods/route.ts`
+- `src/app/api/sell/withdraw/route.ts`
 
-Computed metrics include:
+Why this layering:
 
-- monthly earnings,
-- active orders,
-- completed orders,
-- review aggregates,
-- per-gig performance summaries.
-
-### Whop payout embedding
-
-- Provider:
-  - `src/components/sell/SellPayoutsProvider.tsx`
-- Token endpoint:
-  - `GET /api/sell/payouts-token`
-
-### Financial endpoints
-
-- Balance:
-  - `GET /api/sell/balance`
-- Payout methods:
-  - `GET /api/sell/payout-methods`
-- Withdraw:
-  - `POST /api/sell/withdraw`
-
-**Why this architecture:**
-
-- keep sensitive financial operations server-side,
-- expose only short-lived tokens and curated response fields to client.
+- dashboard page does heavy server-side aggregation,
+- client component remains presentation/state oriented,
+- finance operations remain server-routed and authenticated.
 
 ---
 
-## Admin moderation and operations
+## Admin moderation and operational tooling
 
-### Access control design
+Routes and APIs:
 
-- Admin login verifies credentials + role:
-  - `src/app/admin/login/page.tsx`
-  - `GET /api/auth/verify-admin`
-- Admin layout rechecks role:
+- Admin role checks:
   - `src/app/admin/(dashboard)/layout.tsx`
-
-**Why both checks:**
-
-- login-time UX guard and route-time enforcement.
-
-### Moderation and audit actions
-
-- Approve/reject APIs:
+  - `/api/auth/verify-admin`
+- Moderation actions:
   - `/api/admin/gigs/[id]/approve`
   - `/api/admin/gigs/[id]/reject`
-- Both log to `admin_actions`.
+- Ops signals:
+  - `/api/admin/pending-count`
+  - `/api/admin/disputes`
+  - `/admin/webhooks` page reading `webhook_events`
 
-### Operations views
+Why:
 
-- Disputes:
-  - `GET /api/admin/disputes`
-- Webhooks:
-  - `src/app/admin/(dashboard)/webhooks/page.tsx`
-  - backed by `webhook_events`
-
----
-
-## Environment variables and deployment surfaces
-
-### Supabase
-
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-
-### Whop
-
-- `WHOP_API_KEY`
-- `WHOP_APP_API_KEY` (optional but useful for DM channel permissions)
-- `WHOP_PLATFORM_COMPANY_ID`
-- `WHOP_OAUTH_CLIENT_ID`
-- `WHOP_OAUTH_CLIENT_SECRET`
-- `NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI`
-- `NEXT_PUBLIC_WHOP_ENVIRONMENT`
-
-### App URL/canonical redirects
-
-- `NEXT_PUBLIC_APP_URL`
-- `VERCEL_URL` fallback handling in `src/lib/app-url.ts`
-
-Reference docs:
-
-- `docs/VERCEL_ENV.md`
-- `docs/WHOP_CHAT_SETUP.md`
+- separates policy actions (approve/reject) from monitoring surfaces (disputes/webhooks).
 
 ---
 
-## Why each major choice was made (tradeoffs)
+## Build-from-scratch copy-paste runbook
 
-### 1) App Router + server components for marketplace pages
+This is an execution-order runbook you can copy/paste and follow.
 
-**Why:** better server-side data fetching for search/catalog and cleaner auth-aware rendering.  
-**Tradeoff:** more careful split needed between server and client component responsibilities.
+## Step 0: Scaffold app
 
-### 2) Supabase RLS for row-level isolation
+```bash
+npx create-next-app@latest gigflow --ts --app
+cd gigflow
+```
 
-**Why:** policy-driven safety model for buyer/seller scoped data.  
-**Tradeoff:** requires strict policy maintenance as schema grows.
+## Step 1: Install dependencies
 
-### 3) Service-role admin client in selected endpoints
+```bash
+npm install @supabase/ssr @supabase/supabase-js @whop/sdk @whop/checkout @whop/embedded-components-react-js @whop/embedded-components-vanilla-js clsx tailwind-merge lucide-react
+```
 
-**Why:** required for cross-user/system writes (notifications, certain reconciliations, storage writes).  
-**Tradeoff:** larger blast radius if endpoint auth checks are weak.
+## Step 2: Configure environment
 
-### 4) Whop embedded checkout instead of fully custom payments UI
+Create `.env.local`:
 
-**Why:** faster compliant payment integration with less PCI complexity in app code.  
-**Tradeoff:** checkout UX flexibility constrained by provider embed behavior.
+```bash
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+WHOP_API_KEY=...
+WHOP_APP_API_KEY=...
+WHOP_PLATFORM_COMPANY_ID=...
+WHOP_OAUTH_CLIENT_ID=...
+WHOP_OAUTH_CLIENT_SECRET=...
+NEXT_PUBLIC_WHOP_OAUTH_REDIRECT_URI=http://localhost:3000/api/auth/callback/whop
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_WHOP_ENVIRONMENT=sandbox
+```
 
-### 5) DB trigger enforcing KYC before publish
+## Step 3: Create migration files in order and apply
 
-**Why:** irreversible business rule must be enforced at data layer.  
-**Tradeoff:** additional operational complexity when debugging status transitions.
+Create and apply all 17 migrations in timestamp order under `supabase/migrations`.
 
-### 6) Two-tier messaging (native + Whop)
+Then run (depending on your Supabase setup):
 
-**Why:** availability-first baseline + optional richer chat layer.  
-**Tradeoff:** more moving parts and potential sync divergence if not monitored.
+```bash
+# If using Supabase CLI local dev
+supabase db reset
+```
+
+or apply through your managed migration pipeline.
+
+## Step 4: Implement Supabase helper layer
+
+Create:
+
+- `src/lib/supabase/server.ts`
+- `src/lib/supabase/client.ts`
+- `src/lib/supabase/middleware.ts`
+- `src/middleware.ts`
+
+Validate:
+
+- authenticated pages can resolve `getUser()`,
+- middleware refreshes cookies.
+
+## Step 5: Implement base auth pages and APIs
+
+Pages:
+
+- `src/app/login/page.tsx`
+
+APIs:
+
+- `/api/auth/whop/authorize`
+- `/api/auth/whop/link`
+- `/api/auth/callback/whop`
+- `/api/auth/signout`
+- `/api/auth/verify-admin`
+
+## Step 6: Implement discovery pages
+
+Pages:
+
+- `/`
+- `/search`
+- `/categories/[slug]`
+- `/g/[slug]`
+- `/s/[username]`
+
+Components:
+
+- gig detail client/sidebar/checkout slideout
+
+## Step 7: Implement seller onboarding + KYC
+
+Pages:
+
+- `/sell/onboarding`
+- `/sell/kyc`
+- `/sell/kyc/return`
+
+APIs:
+
+- `/api/sell/onboard`
+- `/api/sell/onboard/link`
+- `/api/sell/kyc/status`
+- `/api/sell/kyc/sync`
+
+## Step 8: Implement seller gig CRUD
+
+Pages:
+
+- `/sell/gigs`
+- `/sell/gigs/new`
+- `/sell/gigs/[id]/edit`
+
+APIs:
+
+- `/api/sell/gigs`
+- `/api/sell/gigs/[id]`
+- `/api/sell/gigs/upload`
+
+## Step 9: Implement checkout + order pipeline
+
+APIs:
+
+- `/api/checkout/create`
+- `/api/checkout/confirm`
+
+Pages/components:
+
+- `OrderOptionsSlideOut`
+- `/checkout/complete`
+- `CheckoutCompleteHandler`
+- `OrderRequirementsForm`
+
+## Step 10: Implement order lifecycle endpoints
+
+APIs:
+
+- `/api/orders/[id]/requirements`
+- `/api/orders/[id]/deliver`
+- `/api/orders/[id]/request-revision`
+- `/api/orders/[id]/accept-delivery`
+- `/api/orders/[id]/review`
+
+UI:
+
+- `/orders`
+- `/orders/[id]`
+- buyer/seller track clients
+
+## Step 11: Implement messaging
+
+APIs:
+
+- `/api/conversations/create`
+- `/api/conversations/[id]/messages`
+- `/api/conversations/[id]/whop-channel`
+- `/api/chat/token`
+- `/api/token` alias
+
+UI:
+
+- `/messages`
+- `MessagesView`
+- `ChatPanel`
+- `WhopChatEmbed`
+
+## Step 12: Implement account/profile/favorites/notifications
+
+APIs:
+
+- `/api/profile/me`
+- `/api/profile`
+- `/api/profile/avatar`
+- `/api/profile/banner`
+- `/api/profile/portfolio/upload`
+- `/api/favorites/toggle`
+- `/api/favorites/check`
+- `/api/notifications`
+
+Pages:
+
+- `/account`
+- `/account/settings`
+- `/account/favorites`
+- `/notifications`
+
+## Step 13: Implement seller finance
+
+APIs:
+
+- `/api/sell/balance`
+- `/api/sell/payouts-token`
+- `/api/sell/payout-methods`
+- `/api/sell/withdraw`
+
+Pages/components:
+
+- `/sell/dashboard`
+- payout provider/components
+
+## Step 14: Implement admin surfaces
+
+Pages:
+
+- `/admin/login`
+- `/admin/*` dashboard pages
+
+APIs:
+
+- `/api/admin/pending-count`
+- `/api/admin/gigs/[id]/approve`
+- `/api/admin/gigs/[id]/reject`
+- `/api/admin/disputes`
+
+## Step 15: Smoke test matrix
+
+Run these user-journey tests:
+
+1. guest browse/search/gig view,
+2. buyer signup/login and checkout create flow,
+3. seller onboarding + KYC sync,
+4. gig create/edit/submit review status,
+5. order lifecycle transitions,
+6. messaging send/receive (fallback + Whop path),
+7. payout method list + balance + withdraw,
+8. admin approve/reject/disputes/webhooks.
 
 ---
 
-## Hardening checklist for production
+## Production hardening checklist
 
-Before scaling traffic, validate:
-
-1. Payment confirmation endpoints have strict auth/payment reconciliation guarantees.
-2. Idempotency on all state transitions (deliver, revision, accept, review).
-3. RLS policies reviewed after every migration.
-4. Rate limiting on chat, uploads, and checkout session creation.
-5. Structured logs with correlation IDs:
-   - order id,
-   - whop session id,
-   - whop payment id,
-   - seller company id.
-6. Incident tooling for:
-   - webhook failures,
-   - payout errors,
-   - dispute spikes.
-7. Admin actions are fully auditable and reviewable.
+1. Add strict idempotency constraints for order/payment mutation paths.
+2. Validate all privileged endpoints against role and ownership checks.
+3. Re-audit notification insert policy posture.
+4. Add correlation IDs to logs:
+   - `order_id`, `checkout_config_id`, `whop_payment_id`, `company_id`.
+5. Add request throttling on:
+   - checkout creation,
+   - messaging,
+   - uploads.
+6. Add replay/reconciliation jobs for failed sync events.
+7. Build operational dashboards for disputes/refunds/payment failures.
 
 ---
 
-## How to move from this to fuller Fiverr parity
+## How to reach fuller Fiverr parity
 
-The foundation is strong. Next high-impact steps:
+After this foundation, highest-value next steps:
 
-1. Custom offers and negotiation threads
-2. Milestone-based contracts
-3. Better ranking model (relevancy + conversion + quality)
-4. Rich dispute center and evidence workflow
-5. Advanced seller insights (funnel, retention, repeat buyer rates)
-6. SLA automation (late delivery rules, quality throttles)
+1. custom offers and negotiated scopes,
+2. milestone orders with partial releases,
+3. stronger ranking and personalization,
+4. dispute center UX and evidence handling,
+5. seller quality scoring and SLA automation,
+6. growth loops for repeat buyer conversion.
 
 ---
 
 ## Final takeaway
 
-This codebase already solves the hard engineering backbone of a Fiverr clone:
+This architecture already covers the hardest parts of building a Fiverr clone:
 
-- identity and seller onboarding,
-- KYC publish gating,
-- payment and payout rails,
-- order lifecycle state machine,
+- multi-tenant identity and authorization,
+- KYC gate enforcement,
+- checkout and order state machine,
 - messaging and collaboration,
-- admin moderation surface.
+- payout operations,
+- moderation and ops visibility.
 
-From here, the highest-leverage work is **marketplace intelligence and UX depth**, not foundational plumbing.
+From here, the main frontier is product intelligence and marketplace optimization.
 
